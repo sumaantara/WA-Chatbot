@@ -1,19 +1,79 @@
--- Skema database dashboard ONEderland. Hanya menyimpan data yang TIDAK ada
--- di Insightly (Meeting Summary & LOA) -- data Lead sendiri selalu diambil
--- langsung dari Insightly API, tidak diduplikasi di sini.
+-- Skema database dashboard ONEderland (Supabase project "Chatbot").
+-- Dijalankan OTOMATIS setiap server start (lihat src/lib/migrate.js), jadi
+-- aman dijalankan berkali-kali: semua statement idempotent.
 --
--- Project Supabase ini ("Chatbot", organisasi "Wanderlen") DIBUAT KHUSUS
--- untuk dashboard ini, tidak dipakai aplikasi lain -- jadi tabel langsung
--- di schema `public`, tidak perlu schema terpisah (beda dengan percobaan
--- awal yang sempat numpang di project Supabase "HRM" milik aplikasi lain).
---
--- Dikaitkan ke Lead Insightly lewat insightly_lead_id (angka LEAD_ID dari
--- Insightly). email ikut disimpan sebagai cadangan tampilan/pencarian kalau
--- suatu saat Lead itu sudah di-convert/dihapus dari Insightly.
+-- Data Lead sendiri TETAP diambil langsung dari Insightly (tidak disalin).
+-- Tabel di sini menyimpan data yang TIDAK ada di Insightly:
+--   bot_contacts          -> statistik chat masuk dari bot WhatsApp (dikirim bot)
+--   consultation_bookings -> booking & status bayar konsultasi (Acuity via Zapier / manual)
+--   meeting_summaries     -> meeting summary (Granola via Zapier / manual)
+--   loa_documents         -> LOA per lead
 
+-- ---------------------------------------------------------------------------
+-- 1. Kontak bot WhatsApp. Ditulis oleh bot (wa-chatbot/src/dashboard-sync.js)
+--    setiap kali data kontak berubah. Isi chat TIDAK dikirim, cuma statistik.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS bot_contacts (
+  jid TEXT PRIMARY KEY,
+  name TEXT,
+  email TEXT,
+  phone TEXT,
+  visa_category TEXT,
+  first_seen_at TIMESTAMPTZ,
+  last_seen_at TIMESTAMPTZ,
+  user_message_count INTEGER NOT NULL DEFAULT 0,
+  cv_received_at TIMESTAMPTZ,
+  cv_screening_eligible BOOLEAN,
+  qualified_at TIMESTAMPTZ,
+  qualified_reason TEXT,
+  lead_generated_at TIMESTAMPTZ,
+  insightly_lead_id BIGINT,
+  uploaded_document_types TEXT[] NOT NULL DEFAULT '{}',
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_bot_contacts_first_seen ON bot_contacts (first_seen_at);
+CREATE INDEX IF NOT EXISTS idx_bot_contacts_qualified ON bot_contacts (qualified_at);
+CREATE INDEX IF NOT EXISTS idx_bot_contacts_email ON bot_contacts (lower(email));
+CREATE INDEX IF NOT EXISTS idx_bot_contacts_lead ON bot_contacts (insightly_lead_id);
+
+-- ---------------------------------------------------------------------------
+-- 2. Booking konsultasi + status bayar.
+--    source = 'acuity' : dikirim Zapier (trigger Acuity "New Appointment" /
+--                        "Appointment Rescheduled" / "Appointment Canceled")
+--    source = 'manual' : ditandai konsultan dari halaman detail lead
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS consultation_bookings (
+  id SERIAL PRIMARY KEY,
+  source TEXT NOT NULL CHECK (source IN ('acuity', 'manual')),
+  acuity_appointment_id TEXT UNIQUE,
+  insightly_lead_id BIGINT,
+  client_name TEXT,
+  email TEXT,
+  phone TEXT,
+  appointment_type TEXT,
+  rma_name TEXT,
+  appointment_at TIMESTAMPTZ,
+  price NUMERIC(12, 2),
+  amount_paid NUMERIC(12, 2),
+  currency TEXT,
+  paid BOOLEAN NOT NULL DEFAULT false,
+  canceled BOOLEAN NOT NULL DEFAULT false,
+  notes TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_bookings_email ON consultation_bookings (lower(email));
+CREATE INDEX IF NOT EXISTS idx_bookings_lead ON consultation_bookings (insightly_lead_id);
+
+-- ---------------------------------------------------------------------------
+-- 3. Meeting summary. Versi lama cuma input manual & wajib terhubung ke lead.
+--    Sekarang juga menerima kiriman Granola (via Zapier) yang BELUM tentu
+--    langsung cocok ke lead -> insightly_lead_id boleh NULL (masuk inbox
+--    "belum terhubung" sampai dihubungkan manual).
+-- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS meeting_summaries (
   id SERIAL PRIMARY KEY,
-  insightly_lead_id BIGINT NOT NULL,
+  insightly_lead_id BIGINT,
   lead_name TEXT,
   lead_email TEXT,
   meeting_date DATE,
@@ -22,18 +82,26 @@ CREATE TABLE IF NOT EXISTS meeting_summaries (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE meeting_summaries ALTER COLUMN insightly_lead_id DROP NOT NULL;
+ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'manual';
+ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS title TEXT;
+ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS attendees TEXT;
+ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS personal_notes TEXT;
+ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS transcript TEXT;
+ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS external_url TEXT;
+ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS external_id TEXT;
+CREATE INDEX IF NOT EXISTS idx_meeting_summaries_lead_id ON meeting_summaries (insightly_lead_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_meeting_summaries_external
+  ON meeting_summaries (source, external_id) WHERE external_id IS NOT NULL;
 
-CREATE INDEX IF NOT EXISTS idx_meeting_summaries_lead_id
-  ON meeting_summaries (insightly_lead_id);
-
+-- ---------------------------------------------------------------------------
+-- 4. LOA (tidak berubah dari versi sebelumnya).
+-- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS loa_documents (
   id SERIAL PRIMARY KEY,
   insightly_lead_id BIGINT NOT NULL,
   lead_name TEXT,
   lead_email TEXT,
-  -- "text": LOA ditempel langsung sebagai teks ke kolom content.
-  -- "link": LOA berupa link eksternal (mis. Google Doc / Claude artifact /
-  --   PDF yang di-share tim lain) disimpan di kolom link_url.
   kind TEXT NOT NULL CHECK (kind IN ('text', 'link')),
   content TEXT,
   link_url TEXT,
@@ -41,6 +109,4 @@ CREATE TABLE IF NOT EXISTS loa_documents (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
-CREATE INDEX IF NOT EXISTS idx_loa_documents_lead_id
-  ON loa_documents (insightly_lead_id);
+CREATE INDEX IF NOT EXISTS idx_loa_documents_lead_id ON loa_documents (insightly_lead_id);

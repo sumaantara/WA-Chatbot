@@ -1,13 +1,49 @@
-# ONEderland Leads Dashboard
+# ONEderland Leads Dashboard (v5)
 
-Dashboard internal untuk konsultan ONEderland Consulting:
-- **Leads** — diambil LANGSUNG dari Insightly (CRM) tiap dashboard dibuka, otomatis difilter supaya hanya menampilkan leads yang datang dari **bot WhatsApp** (akun Insightly ini sudah berisi puluhan ribu leads lama dari sumber lain sejak 2021, jadi tidak ikut tampil di sini).
-- **Meeting Summary** — dicatat MANUAL oleh konsultan setelah sesi konsultasi (via website/Acuity), disimpan di database dashboard ini sendiri.
-- **LOA (Letter of Offer/Advice)** — untuk versi pertama ini ditempel MANUAL (teks langsung, atau link ke dokumen dari tool LOA generator tim lain, mis. hasil dari Claude). Bisa disambungkan otomatis nanti begitu tool itu punya API/export.
+Dashboard internal konsultan ONEderland Consulting:
 
-Login: 1 username+password bersama untuk semua konsultan (versi pertama — bisa di-upgrade ke akun per-konsultan nanti).
+- **Ringkasan**: funnel *Chat masuk → Qualified → Lead di CRM → Sudah bayar konsultasi* (pilih periode 7/30/90 hari/semua), grafik harian, kategori visa, konsultasi mendatang, summary terbaru.
+- **Leads**: lead dari bot WA (langsung dari Insightly, bertag `wachatbot`) + status booking/bayar/summary, filter per tahap.
+- **Booking & Pembayaran**: booking Acuity (via Zapier) + pembayaran yang dicatat manual, bisa dihubungkan ke lead.
+- **Meeting Summary**: summary konsultasi dari **Granola** (via Zapier) masuk otomatis ke lead yang cocok; yang belum cocok masuk inbox "Belum terhubung".
+- **Integrasi**: status & petunjuk setup Zapier (Granola, Acuity) dan sinkron bot.
+
+## Update ke v5 (dari v4)
+
+1. Upload semua file di folder ini ke repo GitHub `sumaantara/WA-Chatbot` (timpa yang lama). File yang dihapus di v5: `src/routes/leads.js` dan `src/views/leads-list.ejs`, jadi hapus juga dari repo.
+2. Di Render → service WA-Chatbot → **Environment**, tambahkan:
+   - `INTEGRATION_TOKEN`: string acak panjang (lihat `.env.example`)
+   - (opsional) `DASHBOARD_TIMEZONE`, `DEFAULT_CURRENCY`, `COMPANY_EMAIL_DOMAINS`, `PUBLIC_BASE_URL`
+3. Render otomatis deploy ulang. Tabel database baru dibuat **otomatis saat server start**, jadi tidak perlu `npm run db:migrate`. Data Meeting Summary & LOA lama tetap aman.
+4. Buka menu **Integrasi** di dashboard dan ikuti petunjuk untuk:
+   - Zap **Granola → Dashboard** (meeting summary)
+   - Zap **Acuity → Dashboard** (booking & status bayar)
+   - **Bot WhatsApp → Dashboard** (pasang bot v14, isi `DASHBOARD_DATABASE_URL`, jalankan `npm run dashboard:sync`)
+
+## Definisi angka funnel
+
+| Tahap | Sumber | Arti |
+|---|---|---|
+| Chat masuk | `bot_contacts` (dikirim bot) | Kontak baru yang pertama kali chat dalam periode |
+| Qualified | `bot_contacts.qualified_at` | Dinilai layak konsultasi: CV eligible, atau bot menawarkan link booking RMA (syarat yang sama dengan pembuatan Lead) |
+| Lead di CRM | Insightly | Lead bertag `wachatbot` yang dibuat dalam periode |
+| Sudah bayar | `consultation_bookings` | Lead yang punya booking lunas (Acuity `paid`/`amountPaid`, atau ditandai manual) |
+
+Booking & summary dicocokkan ke lead lewat email (atau 9 digit terakhir nomor telepon untuk booking). Kalau tidak cocok, hubungkan manual dari halaman Booking / Meeting Summary.
+
+## Endpoint integrasi
+
+Semua `POST` wajib membawa header `Authorization: Bearer <INTEGRATION_TOKEN>` (atau `X-Api-Key`, atau `?token=`).
+
+- `POST /api/granola`: field: `summary` (wajib), `title`, `attendees`, `creator_name`, `creator_email`, `meeting_date`, `link`, `personal_notes`, `transcript`, opsional `lead_email`. Note yang sama (link sama) dikirim ulang = diperbarui, tidak dobel.
+- `POST /api/acuity`: field: `id` (wajib), `first_name`, `last_name`, `email`, `phone`, `type`, `calendar`, `datetime`, `price`, `paid`, `amount_paid`, opsional `status=canceled`. Booking dengan `id` sama = diperbarui.
+- `GET /api/health`: cek dashboard hidup.
+
+Catatan: Render paket Free tidur kalau sepi (~50 detik untuk bangun). Kalau Zap sesekali gagal karena timeout, Zapier biasanya bisa "Replay" run tersebut dari Zap History.
 
 ---
+
+## Catatan setup awal (dari v4)
 
 ## 1. Status setup kamu saat ini
 

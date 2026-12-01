@@ -1,0 +1,51 @@
+<%- include('partials/top') %>
+<div class="page-head">
+  <div>
+    <h1>Leads</h1>
+    <p>Lead dari bot WhatsApp di Insightly, lengkap dengan status booking, pembayaran, dan meeting summary.</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="/leads?refresh=1"><%- icon('refresh', 16) %> Refresh dari Insightly</a>
+  </div>
+</div>
+
+<%- include('partials/alerts', { data }) %>
+
+<div class="card">
+  <div class="tabs">
+    <% Object.entries(stages).forEach(function ([key, label]) { %>
+      <a class="<%= stage === key ? 'on' : '' %>" href="/leads?stage=<%= key %><%= q ? '&q=' + encodeURIComponent(q) : '' %>"><%= label %><span class="count"><%= counts[key] %></span></a>
+    <% }) %>
+  </div>
+  <form class="toolbar" method="get" action="/leads">
+    <input type="hidden" name="stage" value="<%= stage %>">
+    <div class="search"><%- icon('search', 16) %><input type="search" name="q" value="<%= q %>" placeholder="Cari nama, email, nomor WA, atau kategori visa…"></div>
+    <button class="btn btn-primary" type="submit">Cari</button>
+    <% if (q) { %><a class="btn btn-ghost" href="/leads?stage=<%= stage %>">Reset</a><% } %>
+  </form>
+  <% if (!leads.length) { %>
+    <div class="empty"><%- icon('users', 30) %><strong>Tidak ada lead</strong><%= q ? 'Tidak ada yang cocok dengan pencarian ini.' : 'Belum ada lead di tahap ini.' %></div>
+  <% } else { %>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Nama</th><th>Kontak</th><th>Kategori visa</th><th>Status</th><th>Konsultasi</th><th class="right">Dibuat</th></tr></thead>
+      <tbody>
+      <% leads.forEach(function (l, i) { %>
+        <tr class="clickable" data-href="/leads/<%= l.id %>">
+          <td><div class="person"><div class="avatar c<%= (i % 4) + 1 %>"><%= fmt.initials(l.name) %></div><div><a class="name" href="/leads/<%= l.id %>"><%= l.name %></a><div class="meta">#<%= l.id %></div></div></div></td>
+          <td><div><%= l.email || '—' %></div><div class="small muted"><%= l.phone || '' %></div></td>
+          <td><% if (l.visa) { %><span class="tag"><%= l.visa %></span><% } else { %><span class="muted">—</span><% } %></td>
+          <td><%- include('partials/stage-badge', { lead: l }) %></td>
+          <td class="small">
+            <% if (l.paid) { %><strong><%= fmt.fmtMoney(l.amountPaid, l.currency) %></strong><div class="muted">dibayar</div>
+            <% } else if (l.nextAppointment) { %><%= fmt.fmtDateTime(l.nextAppointment) %><div class="muted">jadwal konsultasi</div>
+            <% } else { %><span class="muted">—</span><% } %>
+          </td>
+          <td class="right muted nowrap"><%= fmt.fmtDate(l.createdAt) %><div class="small"><%= fmt.timeAgo(l.createdAt) %></div></td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table></div>
+  <% } %>
+</div>
+<p class="small muted mt">Menampilkan maksimal 300 lead terbaru bertag <span class="mono">wachatbot</span> dari Insightly.</p>
+<%- include('partials/bottom') %>

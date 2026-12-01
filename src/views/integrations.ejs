@@ -1,0 +1,118 @@
+<%- include('partials/top') %>
+<%
+  const granolaUrl = baseUrl + '/api/granola';
+  const acuityUrl = baseUrl + '/api/acuity';
+  const statusBadge = function (when) { return when ? '<span class="badge b-green">Aktif · terakhir ' + fmt.timeAgo(when) + '</span>' : '<span class="badge b-gray">Belum ada data masuk</span>'; };
+%>
+<div class="page-head">
+  <div>
+    <h1>Integrasi</h1>
+    <p>Sambungkan bot WhatsApp, Acuity, dan Granola supaya semua angka di dashboard terisi otomatis.</p>
+  </div>
+</div>
+
+<% if (!dbSet) { %><div class="alert alert-error"><%- icon('database') %><div><span class="mono">DATABASE_URL</span> belum diisi di environment Render — semua integrasi butuh database.</div></div><% } %>
+<% if (!tokenSet) { %><div class="alert alert-warn"><%- icon('alert') %><div><span class="mono">INTEGRATION_TOKEN</span> belum diisi di environment Render. Tanpa token ini, kiriman dari Zapier (Granola &amp; Acuity) akan ditolak. Isi dengan string acak panjang, lalu deploy ulang.</div></div><% } %>
+
+<div class="grid grid-3">
+  <div class="card integration">
+    <div class="integration-head"><div class="integration-logo" style="background:#25a35a"><%- icon('chat', 20) %></div><div><strong>Bot WhatsApp</strong><div class="small muted">Chat masuk &amp; qualified</div></div></div>
+    <%- statusBadge(status.lastContactSync) %>
+    <p class="small muted"><%= fmt.fmtNumber(data.contacts.length) %> kontak tersinkron.</p>
+  </div>
+  <div class="card integration">
+    <div class="integration-head"><div class="integration-logo" style="background:#2453d6"><%- icon('calendar', 20) %></div><div><strong>Acuity (via Zapier)</strong><div class="small muted">Booking &amp; status bayar</div></div></div>
+    <%- statusBadge(status.lastAcuity) %>
+    <p class="small muted"><%= fmt.fmtNumber(data.bookings.filter(function (b) { return b.source === 'acuity'; }).length) %> booking diterima.</p>
+  </div>
+  <div class="card integration">
+    <div class="integration-head"><div class="integration-logo" style="background:#6c3fd1"><%- icon('file', 20) %></div><div><strong>Granola (via Zapier)</strong><div class="small muted">Meeting summary konsultasi</div></div></div>
+    <%- statusBadge(status.lastGranola) %>
+    <p class="small muted"><%= fmt.fmtNumber(data.summaries.filter(function (s) { return s.source === 'granola'; }).length) %> summary diterima.</p>
+  </div>
+</div>
+
+<% if (tokenSet) { %>
+<div class="card mt">
+  <div class="card-body">
+    <details class="expander">
+      <summary><%- icon('link', 16) %> Tampilkan token integrasi (untuk dipasang di Zapier)</summary>
+      <div class="expander-body">
+        <div class="copy-field"><input id="token" type="text" readonly value="<%= process.env.INTEGRATION_TOKEN %>"><button class="btn btn-ghost" type="button" data-copy="token"><%- icon('copy', 15) %> Salin</button></div>
+        <p class="small muted" style="margin-bottom:0">Jangan bagikan token ini. Kalau bocor, ganti nilai <span class="mono">INTEGRATION_TOKEN</span> di Render lalu perbarui header di kedua Zap.</p>
+      </div>
+    </details>
+  </div>
+</div>
+<% } %>
+
+<div class="card mt-lg" id="granola">
+  <div class="card-head"><div><h2>Granola → Dashboard (meeting summary)</h2><div class="sub">Summary konsultasi dengan RMA langsung masuk ke halaman lead yang sudah bayar</div></div></div>
+  <div class="card-body">
+    <label>Webhook URL</label>
+    <div class="copy-field"><input id="granola-url" type="text" readonly value="<%= granolaUrl %>"><button class="btn btn-ghost" type="button" data-copy="granola-url"><%- icon('copy', 15) %> Salin</button></div>
+    <ol class="steps mt-lg">
+      <li><strong>Siapkan folder di Granola</strong>Buat folder misalnya <em>"Konsultasi Klien"</em> di Granola Desktop. Setiap RMA memasukkan catatan sesi konsultasi ke folder ini. Zapier hanya tersedia di paket Granola berbayar.</li>
+      <li><strong>Buat Zap baru di Zapier</strong>Trigger: app <em>Granola</em> → event <em>Note Added to Granola Folder</em> → pilih folder tadi. (Alternatif: <em>Note Shared to Zapier</em>, kalau RMA mau kirim manual per catatan.)</li>
+      <li><strong>Action: Webhooks by Zapier → POST</strong>URL: webhook URL di atas. Payload Type: <em>json</em>. Headers: <span class="mono">Authorization</span> = <span class="mono">Bearer &lt;token integrasi&gt;</span>.</li>
+      <li><strong>Petakan field (Data)</strong>
+        <table class="mapping">
+          <tr><th>Key (isi persis)</th><th>Value dari Granola</th></tr>
+          <tr><td class="mono">title</td><td>Title</td></tr>
+          <tr><td class="mono">summary</td><td>Summary <span class="muted">(wajib)</span></td></tr>
+          <tr><td class="mono">attendees</td><td>Attendees (email peserta: dipakai untuk mencocokkan ke lead)</td></tr>
+          <tr><td class="mono">creator_name</td><td>Creator Name (nama RMA)</td></tr>
+          <tr><td class="mono">creator_email</td><td>Creator Email</td></tr>
+          <tr><td class="mono">meeting_date</td><td>Calendar Event Start</td></tr>
+          <tr><td class="mono">link</td><td>Link</td></tr>
+          <tr><td class="mono">personal_notes</td><td>Personal Notes <span class="muted">(opsional)</span></td></tr>
+          <tr><td class="mono">transcript</td><td>Transcript <span class="muted">(opsional)</span></td></tr>
+        </table>
+      </li>
+      <li><strong>Test &amp; nyalakan Zap</strong>Summary akan otomatis terhubung ke lead kalau email client ada di daftar attendees. Kalau tidak cocok, summary masuk ke <a href="/summaries?filter=unmatched">Meeting Summary → Belum terhubung</a> untuk dihubungkan manual.</li>
+    </ol>
+  </div>
+</div>
+
+<div class="card mt" id="acuity">
+  <div class="card-head"><div><h2>Acuity → Dashboard (booking &amp; pembayaran)</h2><div class="sub">Dipakai untuk angka "Sudah bayar konsultasi"</div></div></div>
+  <div class="card-body">
+    <label>Webhook URL</label>
+    <div class="copy-field"><input id="acuity-url" type="text" readonly value="<%= acuityUrl %>"><button class="btn btn-ghost" type="button" data-copy="acuity-url"><%- icon('copy', 15) %> Salin</button></div>
+    <ol class="steps mt-lg">
+      <li><strong>Buat Zap baru</strong>Trigger: app <em>Acuity Scheduling</em> → event <em>New Appointment</em>.</li>
+      <li><strong>Action: Webhooks by Zapier → POST</strong>URL: webhook URL di atas, Payload Type <em>json</em>, header <span class="mono">Authorization</span> = <span class="mono">Bearer &lt;token integrasi&gt;</span>.</li>
+      <li><strong>Petakan field</strong>
+        <table class="mapping">
+          <tr><th>Key</th><th>Value dari Acuity</th></tr>
+          <tr><td class="mono">id</td><td>ID <span class="muted">(wajib)</span></td></tr>
+          <tr><td class="mono">first_name</td><td>First Name</td></tr>
+          <tr><td class="mono">last_name</td><td>Last Name</td></tr>
+          <tr><td class="mono">email</td><td>Email</td></tr>
+          <tr><td class="mono">phone</td><td>Phone</td></tr>
+          <tr><td class="mono">type</td><td>Type (jenis konsultasi)</td></tr>
+          <tr><td class="mono">calendar</td><td>Calendar (nama RMA)</td></tr>
+          <tr><td class="mono">datetime</td><td>Datetime</td></tr>
+          <tr><td class="mono">price</td><td>Price</td></tr>
+          <tr><td class="mono">paid</td><td>Paid</td></tr>
+          <tr><td class="mono">amount_paid</td><td>Amount Paid</td></tr>
+        </table>
+      </li>
+      <li><strong>(Disarankan) Duplikat Zap untuk perubahan</strong>Buat salinan dengan trigger <em>Appointment Rescheduled</em> dan <em>Appointment Canceled</em> (untuk yang Canceled, tambahkan key <span class="mono">status</span> = <span class="mono">canceled</span>). Booking yang sama diperbarui, tidak dobel.</li>
+      <li><strong>Pembayaran di luar Acuity?</strong>Buka halaman lead → <em>Tandai sudah bayar (manual)</em>.</li>
+    </ol>
+  </div>
+</div>
+
+<div class="card mt" id="bot">
+  <div class="card-head"><div><h2>Bot WhatsApp → Dashboard (chat masuk &amp; qualified)</h2><div class="sub">Bot di komputer server mengirim statistik langsung ke database Supabase</div></div></div>
+  <div class="card-body">
+    <ol class="steps">
+      <li><strong>Pasang update bot v14</strong>Extract <span class="mono">wa-chatbot-update-2026-12-01-v14.zip</span> ke <span class="mono">C:\Server\wa-chatbot</span>, lalu jalankan <span class="mono">npm install</span> (ada dependency baru: <span class="mono">pg</span>).</li>
+      <li><strong>Isi .env bot</strong><span class="mono">DASHBOARD_DATABASE_URL</span> = connection string yang sama dengan <span class="mono">DATABASE_URL</span> dashboard ini di Render.</li>
+      <li><strong>Kirim kontak lama</strong>Jalankan <span class="mono">npm run dashboard:sync</span> sekali, lalu <span class="mono">pm2 restart wa-chatbot</span>. Setelah itu kontak baru tersinkron otomatis.</li>
+    </ol>
+    <p class="small muted" style="margin-bottom:0">Yang dikirim hanya statistik (nama, email, kategori visa, jumlah pesan, status CV/qualified/lead). Isi percakapan tidak pernah dikirim ke dashboard.</p>
+  </div>
+</div>
+<%- include('partials/bottom') %>

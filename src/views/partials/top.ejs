@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= typeof title !== 'undefined' && title ? title + ' · ' : '' %><%= businessName %> Leads</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css?v=5">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">ON</div>
+      <div>
+        <div class="brand-name"><%= businessName %></div>
+        <div class="brand-sub">Leads Dashboard</div>
+      </div>
+    </div>
+    <nav class="nav">
+      <div class="nav-label">Menu</div>
+      <a href="/" class="<%= active === 'overview' ? 'active' : '' %>"><%- icon('home') %> Ringkasan</a>
+      <a href="/leads" class="<%= active === 'leads' ? 'active' : '' %>"><%- icon('users') %> Leads</a>
+      <a href="/bookings" class="<%= active === 'bookings' ? 'active' : '' %>"><%- icon('card') %> Booking &amp; Pembayaran</a>
+      <a href="/summaries" class="<%= active === 'summaries' ? 'active' : '' %>"><%- icon('file') %> Meeting Summary
+        <% if (inboxCount) { %><span class="badge-count" title="Summary belum terhubung ke lead"><%= inboxCount %></span><% } %>
+      </a>
+      <div class="nav-label">Pengaturan</div>
+      <a href="/integrations" class="<%= active === 'integrations' ? 'active' : '' %>"><%- icon('plug') %> Integrasi</a>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="user-row">
+        <div class="avatar"><%= fmt.initials(username || 'Admin') %></div>
+        <div>
+          <div style="color:#fff;font-weight:600"><%= username || 'admin' %></div>
+          <div class="small" style="color:#8ea1c0">Konsultan</div>
+        </div>
+      </div>
+      <form method="post" action="/logout"><button class="logout-btn" type="submit"><%- icon('logout') %> Keluar</button></form>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="content">

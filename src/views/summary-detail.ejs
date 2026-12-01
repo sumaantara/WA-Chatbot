@@ -1,0 +1,70 @@
+<%- include('partials/top') %>
+<a class="back-link" href="/summaries"><%- icon('arrowLeft', 16) %> Semua meeting summary</a>
+<% if (saved === 'linked') { %><div class="alert alert-success"><%- icon('check') %><div>Summary dihubungkan ke lead.</div></div><% } %>
+
+<div class="page-head">
+  <div>
+    <div class="inline-flex" style="margin-bottom:6px">
+      <% if (summary.source === 'granola') { %><span class="badge b-violet">Granola</span><% } else { %><span class="badge b-gray">Manual</span><% } %>
+      <% if (!summary.insightly_lead_id) { %><span class="badge b-amber">Belum terhubung ke lead</span><% } %>
+    </div>
+    <h1><%= summary.title || 'Meeting konsultasi' %></h1>
+    <p><%= fmt.fmtDate(summary.meeting_date || summary.created_at) %><%= summary.consultant_name ? ' · ' + summary.consultant_name : '' %> · diterima <%= fmt.fmtDateTime(summary.created_at) %></p>
+  </div>
+  <div class="page-actions">
+    <% if (summary.external_url) { %><a class="btn btn-ghost" target="_blank" rel="noopener" href="<%= summary.external_url %>"><%- icon('external', 15) %> Buka di Granola</a><% } %>
+  </div>
+</div>
+
+<div class="grid grid-2-1">
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><h2>Summary</h2></div>
+      <div class="card-body prose"><%- html %></div>
+    </div>
+    <% if (summary.personal_notes && summary.personal_notes !== summary.summary) { %>
+      <div class="card">
+        <div class="card-head"><div><h2>Catatan pribadi RMA</h2><div class="sub">Personal notes dari Granola</div></div></div>
+        <div class="card-body prose"><%- notesHtml %></div>
+      </div>
+    <% } %>
+    <% if (summary.transcript) { %>
+      <div class="card">
+        <div class="card-body">
+          <details class="expander"><summary><%- icon('file', 16) %> Lihat transkrip lengkap</summary><div class="expander-body pre small"><%= summary.transcript %></div></details>
+        </div>
+      </div>
+    <% } %>
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><h2>Lead</h2></div>
+      <div class="card-body">
+        <% if (lead) { %>
+          <div class="person"><div class="avatar"><%= fmt.initials(lead.name) %></div><div><a class="name" href="/leads/<%= lead.id %>"><%= lead.name %></a><div class="meta"><%= lead.email || '' %></div></div></div>
+          <div class="mt"><%- include('partials/stage-badge', { lead }) %></div>
+        <% } else if (summary.insightly_lead_id) { %>
+          <a href="/leads/<%= summary.insightly_lead_id %>"><%= summary.lead_name || 'Lead #' + summary.insightly_lead_id %></a>
+        <% } else { %>
+          <p class="muted" style="margin-top:0">Summary ini belum terhubung ke lead manapun<%= summary.lead_email ? ' (email client terdeteksi: ' + summary.lead_email + ')' : '' %>.</p>
+        <% } %>
+        <form class="mt" method="post" action="/summaries/<%= summary.id %>/link">
+          <label><%= summary.insightly_lead_id ? 'Pindahkan ke lead lain' : 'Hubungkan ke lead' %></label>
+          <select name="lead_id">
+            <option value="">— Pilih lead —</option>
+            <% leads.forEach(function (l) { %><option value="<%= l.id %>" <%= String(summary.insightly_lead_id) === l.id ? 'selected' : '' %>><%= l.name %><%= l.email ? ' · ' + l.email : '' %><%= l.paid ? ' (sudah bayar)' : '' %></option><% }) %>
+          </select>
+          <button class="btn btn-primary mt" type="submit" style="width:100%"><%- icon('link', 15) %> Simpan</button>
+        </form>
+      </div>
+    </div>
+    <% if (summary.attendees) { %>
+      <div class="card"><div class="card-head"><h2>Peserta meeting</h2></div><div class="card-body small"><%= summary.attendees %></div></div>
+    <% } %>
+    <div class="card"><div class="card-body">
+      <form method="post" action="/summaries/<%= summary.id %>/delete" onsubmit="return confirm('Hapus meeting summary ini?')"><button class="btn btn-danger btn-sm" type="submit"><%- icon('trash', 14) %> Hapus summary</button></form>
+    </div></div>
+  </div>
+</div>
+<%- include('partials/bottom') %>

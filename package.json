@@ -1,8 +1,8 @@
 {
   "name": "oneland-leads-dashboard",
-  "version": "1.0.0",
+  "version": "5.0.0",
   "private": true,
-  "description": "Dashboard internal ONEderland Consulting: leads dari WhatsApp bot (Insightly), meeting summary, dan LOA per client.",
+  "description": "Dashboard internal ONEderland Consulting: funnel bot WhatsApp, leads (Insightly), booking & pembayaran (Acuity), meeting summary (Granola), LOA.",
   "type": "module",
   "main": "src/server.js",
   "scripts": {

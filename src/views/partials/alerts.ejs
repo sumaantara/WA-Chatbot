@@ -1,0 +1,6 @@
+<% if (data && data.errors && data.errors.leads) { %>
+  <div class="alert alert-error"><%- icon('alert') %><div><%= data.errors.leads %></div></div>
+<% } %>
+<% if (data && data.errors && data.errors.db) { %>
+  <div class="alert alert-error"><%- icon('database') %><div>Database belum siap: <%= data.errors.db %></div></div>
+<% } %>

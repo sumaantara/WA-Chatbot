@@ -1,18 +1,10 @@
-<!doctype html>
-<html lang="id">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Error — <%= businessName %> Dashboard</title>
-  <link rel="stylesheet" href="/style.css" />
-</head>
-<body>
-  <div class="container">
-    <div class="card">
-      <h1>Terjadi masalah</h1>
-      <p><%= message %></p>
-      <p><a href="/">&larr; Kembali ke daftar leads</a></p>
-    </div>
+<%- include('partials/top') %>
+<div class="card" style="max-width:640px;margin:40px auto">
+  <div class="card-body" style="padding:32px;text-align:center">
+    <div style="color:var(--red);margin-bottom:10px"><%- icon('alert', 32) %></div>
+    <h1 style="font-size:20px;margin-bottom:8px"><%= typeof title !== 'undefined' ? title : 'Terjadi kesalahan' %></h1>
+    <p class="muted"><%= message %></p>
+    <a class="btn btn-ghost mt" href="/"><%- icon('arrowLeft', 16) %> Kembali ke Ringkasan</a>
   </div>
-</body>
-</html>
+</div>
+<%- include('partials/bottom') %>

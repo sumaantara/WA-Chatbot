@@ -1,0 +1,23 @@
+    </div>
+  </main>
+</div>
+<script>
+  document.querySelectorAll('tr[data-href]').forEach(function (tr) {
+    tr.addEventListener('click', function (e) {
+      if (e.target.closest('a, button, select, input, form')) return;
+      window.location = tr.dataset.href;
+    });
+  });
+  document.querySelectorAll('[data-copy]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var input = document.getElementById(btn.dataset.copy);
+      if (!input) return;
+      input.select();
+      (navigator.clipboard ? navigator.clipboard.writeText(input.value) : Promise.reject()).catch(function () { document.execCommand('copy'); });
+      var old = btn.innerHTML; btn.textContent = 'Tersalin ✓';
+      setTimeout(function () { btn.innerHTML = old; }, 1500);
+    });
+  });
+</script>
+</body>
+</html>

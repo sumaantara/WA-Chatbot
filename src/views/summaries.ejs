@@ -1,0 +1,43 @@
+<%- include('partials/top') %>
+<div class="page-head">
+  <div>
+    <h1>Meeting Summary</h1>
+    <p>Summary sesi konsultasi dengan RMA, dikirim otomatis dari Granola atau diinput manual.</p>
+  </div>
+  <div class="page-actions"><a class="btn btn-ghost" href="/integrations#granola"><%- icon('plug', 16) %> Setup Granola</a></div>
+</div>
+<%- include('partials/alerts', { data }) %>
+<% if (saved === 'deleted') { %><div class="alert alert-success"><%- icon('check') %><div>Summary dihapus.</div></div><% } %>
+<% if (data.unmatchedSummaries.length && filter !== 'unmatched') { %>
+  <div class="alert alert-warn"><%- icon('inbox') %><div><strong><%= data.unmatchedSummaries.length %> summary belum terhubung ke lead.</strong> Biasanya karena email client di undangan meeting berbeda dengan email di Insightly. <a href="/summaries?filter=unmatched">Hubungkan sekarang →</a></div></div>
+<% } %>
+
+<div class="card">
+  <div class="tabs">
+    <a class="<%= filter === 'all' ? 'on' : '' %>" href="/summaries">Semua<span class="count"><%= data.summaries.length %></span></a>
+    <a class="<%= filter === 'unmatched' ? 'on' : '' %>" href="/summaries?filter=unmatched">Belum terhubung<span class="count"><%= data.unmatchedSummaries.length %></span></a>
+  </div>
+  <% if (!rows.length) { %>
+    <div class="empty"><%- icon('file', 30) %><strong><%= filter === 'unmatched' ? 'Semua summary sudah terhubung' : 'Belum ada meeting summary' %></strong><%= filter === 'unmatched' ? 'Tidak ada yang perlu ditindaklanjuti.' : 'Summary Granola masuk otomatis setelah Zap diaktifkan.' %></div>
+  <% } else { %>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Meeting</th><th>Tanggal</th><th>RMA</th><th>Sumber</th><th>Lead</th></tr></thead>
+      <tbody>
+      <% rows.forEach(function (s) { const lead = s.insightly_lead_id ? leadById.get(String(s.insightly_lead_id)) : null; %>
+        <tr class="clickable" data-href="/summaries/<%= s.id %>">
+          <td><a class="name" href="/summaries/<%= s.id %>" style="font-weight:600"><%= s.title || 'Meeting konsultasi' %></a><div class="small muted"><%= s.lead_email || '' %></div></td>
+          <td class="nowrap"><%= fmt.fmtDate(s.meeting_date || s.created_at) %></td>
+          <td><%= s.consultant_name || '—' %></td>
+          <td><% if (s.source === 'granola') { %><span class="badge b-violet">Granola</span><% } else { %><span class="badge b-gray">Manual</span><% } %></td>
+          <td>
+            <% if (lead) { %><a href="/leads/<%= lead.id %>"><%= lead.name %></a>
+            <% } else if (s.insightly_lead_id) { %><a href="/leads/<%= s.insightly_lead_id %>"><%= s.lead_name || 'Lead #' + s.insightly_lead_id %></a>
+            <% } else { %><span class="badge b-amber">Belum terhubung</span><% } %>
+          </td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table></div>
+  <% } %>
+</div>
+<%- include('partials/bottom') %>

@@ -1,0 +1,73 @@
+<%- include('partials/top') %>
+<%
+  const tabs = { all: 'Semua', paid: 'Sudah bayar', unpaid: 'Belum bayar', unmatched: 'Belum terhubung ke lead', canceled: 'Batal' };
+  const count = {
+    all: data.bookings.length,
+    paid: data.bookings.filter(function (b) { return b.paid && !b.canceled; }).length,
+    unpaid: data.bookings.filter(function (b) { return !b.paid && !b.canceled; }).length,
+    unmatched: data.unmatchedBookings.length,
+    canceled: data.bookings.filter(function (b) { return b.canceled; }).length,
+  };
+  const savedMsg = { linked: 'Booking dihubungkan ke lead.', updated: 'Status pembayaran diperbarui.', deleted: 'Catatan dihapus.' }[saved];
+%>
+<div class="page-head">
+  <div>
+    <h1>Booking &amp; Pembayaran</h1>
+    <p>Booking konsultasi dari Acuity (via Zapier) dan pembayaran yang dicatat manual.</p>
+  </div>
+</div>
+<%- include('partials/alerts', { data }) %>
+<% if (savedMsg) { %><div class="alert alert-success"><%- icon('check') %><div><%= savedMsg %></div></div><% } %>
+<% if (!data.bookings.length) { %>
+  <div class="alert alert-info"><%- icon('plug') %><div>Belum ada booking yang masuk. Aktifkan Zap <strong>Acuity → Dashboard</strong> supaya setiap booking &amp; pembayaran tercatat otomatis. <a href="/integrations#acuity">Lihat petunjuk →</a></div></div>
+<% } %>
+
+<div class="card">
+  <div class="tabs">
+    <% Object.entries(tabs).forEach(function ([key, label]) { %>
+      <a class="<%= filter === key ? 'on' : '' %>" href="/bookings?filter=<%= key %>"><%= label %><span class="count"><%= count[key] %></span></a>
+    <% }) %>
+  </div>
+  <% if (!rows.length) { %>
+    <div class="empty"><%- icon('card', 30) %><strong>Tidak ada data</strong>Belum ada booking di kategori ini.</div>
+  <% } else { %>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Klien</th><th>Konsultasi</th><th>Jadwal</th><th>Nominal</th><th>Status</th><th>Lead</th></tr></thead>
+      <tbody>
+      <% rows.forEach(function (b) { const lead = leadForBooking.get(b.id); %>
+        <tr>
+          <td><div class="person"><div class="avatar c2"><%= fmt.initials(b.client_name || b.email) %></div><div><div class="name"><%= b.client_name || '—' %></div><div class="meta"><%= b.email || b.phone || '' %></div></div></div></td>
+          <td style="min-width:180px"><div><%= fmt.consultationType(b.appointment_type) %></div><div class="small muted"><%= b.rma_name || '' %></div></td>
+          <td class="nowrap"><%= b.appointment_at ? fmt.fmtDateTime(b.appointment_at) : '—' %></td>
+          <td class="nowrap"><%= fmt.fmtMoney(fmt.bookingAmount(b), b.currency) %></td>
+          <td>
+            <% if (b.canceled) { %><span class="badge b-red">Batal</span><% } else if (b.paid) { %><span class="badge b-green">Lunas</span><% } else { %><span class="badge b-amber">Belum bayar</span><% } %>
+            <div class="small muted" style="margin-top:3px"><%= b.source === 'manual' ? 'manual' : 'Acuity' %> ·
+              <form class="inline-form" method="post" action="/bookings/<%= b.id %>/toggle-paid">
+                <input type="hidden" name="back" value="/bookings?filter=<%= filter %>&saved=updated">
+                <button class="btn-link small" type="submit"><%= b.paid ? 'batalkan lunas' : 'tandai lunas' %></button>
+              </form>
+            </div>
+          </td>
+          <td>
+            <% if (lead) { %>
+              <a href="/leads/<%= lead.id %>"><%= lead.name %></a>
+            <% } else { %>
+              <form method="post" action="/bookings/<%= b.id %>/link" class="inline-flex">
+                <input type="hidden" name="filter" value="<%= filter %>">
+                <select name="lead_id" style="width:150px">
+                  <option value="">Pilih lead…</option>
+                  <% data.leads.forEach(function (l) { %><option value="<%= l.id %>"><%= l.name %><%= l.email ? ' · ' + l.email : '' %></option><% }) %>
+                </select>
+                <button class="btn btn-ghost btn-sm" type="submit">Hubungkan</button>
+              </form>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table></div>
+  <% } %>
+</div>
+<p class="small muted mt">Booking dicocokkan ke lead secara otomatis lewat email atau nomor telepon. Kalau email client di Acuity berbeda dengan di bot, hubungkan manual dari kolom "Lead".</p>
+<%- include('partials/bottom') %>

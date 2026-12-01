@@ -1,0 +1,4 @@
+<% if (lead.summaries && lead.summaries.length) { %><span class="badge b-violet">Summary diterima</span>
+<% } else if (lead.paid) { %><span class="badge b-green">Sudah bayar</span>
+<% } else if (lead.bookings && lead.bookings.some(function (b) { return !b.canceled; })) { %><span class="badge b-amber">Booking, belum bayar</span>
+<% } else { %><span class="badge b-blue">Lead baru</span><% } %>

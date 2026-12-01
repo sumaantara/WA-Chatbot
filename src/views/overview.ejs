@@ -1,0 +1,199 @@
+<%- include('partials/top') %>
+<%
+  const f = metrics.funnel;
+  const tones = ['tone-blue', 'tone-sky', 'tone-violet', 'tone-green'];
+  const icons = ['chat', 'userCheck', 'database', 'dollar'];
+  const prevLabels = [null, 'dari chat masuk', 'dari qualified', 'dari lead CRM'];
+%>
+<div class="page-head">
+  <div>
+    <h1>Ringkasan</h1>
+    <p>Performa bot WhatsApp sampai konsultasi berbayar · <%= metrics.period.days ? metrics.period.label + ' terakhir' : 'semua waktu' %></p>
+  </div>
+  <div class="page-actions">
+    <div class="segmented">
+      <% Object.entries(periods).forEach(function ([key, p]) { %>
+        <a href="/?period=<%= key %>" class="<%= metrics.period.key === key ? 'on' : '' %>"><%= p.label %></a>
+      <% }) %>
+    </div>
+    <a class="btn btn-ghost" href="/?period=<%= metrics.period.key %>&refresh=1"><%- icon('refresh', 16) %> Refresh</a>
+  </div>
+</div>
+
+<%- include('partials/alerts', { data }) %>
+<% if (!data.syncConfigured) { %>
+  <div class="alert alert-warn"><%- icon('alert') %><div><strong>Data chat dari bot belum masuk.</strong> Angka "Chat masuk" &amp; "Qualified" akan terisi setelah sinkron bot diaktifkan (isi <span class="mono">DASHBOARD_DATABASE_URL</span> di .env bot lalu jalankan <span class="mono">npm run dashboard:sync</span>). <a href="/integrations">Lihat petunjuk →</a></div></div>
+<% } %>
+
+<div class="grid grid-4">
+  <% f.forEach(function (stage, i) { %>
+    <div class="card kpi <%= tones[i] %>">
+      <div class="kpi-top"><span><%= stage.label %></span><span class="kpi-icon"><%- icon(icons[i]) %></span></div>
+      <div class="kpi-value"><%= fmt.fmtNumber(stage.value) %></div>
+      <div class="kpi-foot">
+        <% if (i === 0) { %>
+          <strong><%= fmt.fmtNumber(metrics.totals.messages) %></strong> pesan dari pelanggan
+        <% } else { %>
+          <strong><%= stage.conversion == null ? '—' : fmt.pct(stage.value, f[i-1].value) %></strong> <%= prevLabels[i] %>
+        <% } %>
+      </div>
+    </div>
+  <% }) %>
+</div>
+
+<div class="grid grid-2-1 mt">
+  <div class="card">
+    <div class="card-head">
+      <div><h2>Funnel konversi</h2><div class="sub">Dari chat pertama sampai konsultasi dibayar</div></div>
+      <span class="tag">Konversi total: <%= metrics.totals.overallConversion == null ? '—' : fmt.pct(f[3].value, f[0].value) %></span>
+    </div>
+    <div class="card-body">
+      <div class="funnel">
+        <% f.forEach(function (stage, i) { %>
+          <% if (i > 0) { %>
+            <div class="funnel-step"><span></span><span>↓ <%= stage.conversion == null ? '—' : fmt.pct(stage.value, f[i-1].value) %> lanjut ke tahap berikutnya</span><span></span></div>
+          <% } %>
+          <div class="funnel-row">
+            <div class="funnel-label"><%= stage.label %><span class="muted"><%= stage.hint %></span></div>
+            <div class="funnel-track"><div class="funnel-bar s<%= i %>" style="width: <%= stage.width %>%"><%= fmt.fmtNumber(stage.value) %></div></div>
+            <div class="funnel-conv"><%= i === 0 ? '100%' : fmt.pct(stage.value, f[0].value) %></div>
+          </div>
+        <% }) %>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><div><h2>Sorotan periode ini</h2><div class="sub">Aktivitas di luar funnel utama</div></div></div>
+    <div class="card-body">
+      <ul class="stat-list">
+        <li><span class="label"><%- icon('chat', 16) %> Kontak aktif chat</span><span class="value"><%= fmt.fmtNumber(metrics.totals.activeContacts) %></span></li>
+        <li><span class="label"><%- icon('file', 16) %> CV diterima bot</span><span class="value"><%= fmt.fmtNumber(metrics.totals.cvReceived) %></span></li>
+        <li><span class="label"><%- icon('sparkle', 16) %> Meeting summary masuk</span><span class="value"><%= fmt.fmtNumber(metrics.totals.summaries) %></span></li>
+        <li><span class="label"><%- icon('dollar', 16) %> Pendapatan konsultasi</span>
+          <span class="value"><% if (!metrics.totals.revenue.length) { %>—<% } else { %><%= metrics.totals.revenue.map(function (r) { return fmt.fmtMoney(r.amount, r.currency); }).join(' + ') %><% } %></span></li>
+        <li><span class="label"><%- icon('inbox', 16) %> Summary belum terhubung</span>
+          <span class="value"><% if (data.unmatchedSummaries.length) { %><a href="/summaries?filter=unmatched"><%= data.unmatchedSummaries.length %></a><% } else { %>0<% } %></span></li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<div class="grid grid-2-1 mt">
+  <div class="card">
+    <div class="card-head">
+      <div><h2>Chat masuk &amp; lead per hari</h2><div class="sub"><%= metrics.series.length %> hari terakhir</div></div>
+      <div class="legend"><span><i style="background:#3d6ef5"></i>Chat masuk</span><span><i style="background:#8b62e6"></i>Lead CRM</span></div>
+    </div>
+    <div class="card-body">
+      <%
+        const W = 720, H = 220, padL = 28, padB = 24, padT = 8;
+        const n = metrics.series.length;
+        const slot = (W - padL) / n;
+        const bw = Math.max(3, Math.min(12, slot / 2.6));
+        const max = metrics.seriesMax;
+        const yTicks = [...new Set([0, Math.round(max / 2), max])];
+        const labelEvery = Math.ceil(n / 8);
+        const y = function (v) { return padT + (H - padT - padB) * (1 - v / max); };
+      %>
+      <svg class="chart" viewBox="0 0 <%= W %> <%= H %>" preserveAspectRatio="none" role="img" aria-label="Grafik chat masuk dan lead per hari">
+        <% yTicks.forEach(function (t) { %>
+          <line class="grid-line" x1="<%= padL %>" x2="<%= W %>" y1="<%= y(t) %>" y2="<%= y(t) %>" />
+          <text class="axis-label" x="0" y="<%= y(t) + 4 %>"><%= t %></text>
+        <% }) %>
+        <% metrics.series.forEach(function (s, i) {
+             const x = padL + i * slot + slot / 2;
+             const hc = (H - padT - padB) * (s.chats / max);
+             const hl = (H - padT - padB) * (s.leads / max); %>
+          <rect class="bar-chats" x="<%= x - bw - 1 %>" y="<%= H - padB - hc %>" width="<%= bw %>" height="<%= hc %>" rx="2"><title><%= fmt.fmtDate(s.label) %>: <%= s.chats %> chat</title></rect>
+          <rect class="bar-leads" x="<%= x + 1 %>" y="<%= H - padB - hl %>" width="<%= bw %>" height="<%= hl %>" rx="2"><title><%= fmt.fmtDate(s.label) %>: <%= s.leads %> lead</title></rect>
+          <% if (i === n - 1 || (i % labelEvery === 0 && n - 1 - i >= labelEvery / 2)) { %>
+            <text class="axis-label" x="<%= x %>" y="<%= H - 6 %>" text-anchor="middle"><%= s.label.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', timeZone: fmt.TIMEZONE }) %></text>
+          <% } %>
+        <% }) %>
+      </svg>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><div><h2>Kategori visa</h2><div class="sub">Dari chat masuk periode ini</div></div></div>
+    <div class="card-body">
+      <% if (!metrics.visaBreakdown.length) { %>
+        <div class="empty"><%- icon('funnel', 28) %><strong>Belum ada data</strong>Kategori muncul setelah sinkron bot aktif.</div>
+      <% } else { %>
+        <div class="bar-list">
+          <% metrics.visaBreakdown.slice(0, 7).forEach(function (v) { %>
+            <div class="bar-item">
+              <div class="top"><span><%= v.label %></span><strong><%= v.count %></strong></div>
+              <div class="bar-bg"><div class="bar-fg" style="width: <%= Math.round(v.count / metrics.visaMax * 100) %>%"></div></div>
+            </div>
+          <% }) %>
+        </div>
+      <% } %>
+    </div>
+  </div>
+</div>
+
+<div class="grid grid-2-1 mt">
+  <div class="card">
+    <div class="card-head"><div><h2>Lead terbaru</h2><div class="sub">Dibuat otomatis oleh bot di Insightly</div></div><a class="btn btn-ghost btn-sm" href="/leads">Lihat semua <%- icon('arrowRight', 14) %></a></div>
+    <div class="card-body flush">
+      <% if (!recentLeads.length) { %>
+        <div class="empty"><%- icon('users', 28) %><strong>Belum ada lead</strong>Lead muncul begitu bot membuatnya di Insightly.</div>
+      <% } else { %>
+        <div class="table-wrap"><table class="table">
+          <thead><tr><th>Nama</th><th>Kategori visa</th><th>Status</th><th class="right">Dibuat</th></tr></thead>
+          <tbody>
+          <% recentLeads.forEach(function (l, i) { %>
+            <tr class="clickable" data-href="/leads/<%= l.id %>">
+              <td><div class="person"><div class="avatar c<%= (i % 4) + 1 %>"><%= fmt.initials(l.name) %></div><div><div class="name"><%= l.name %></div><div class="meta"><%= l.email || l.phone || '—' %></div></div></div></td>
+              <td><% if (l.visa) { %><span class="tag"><%= l.visa %></span><% } else { %><span class="muted">—</span><% } %></td>
+              <td><%- include('partials/stage-badge', { lead: l }) %></td>
+              <td class="right muted nowrap"><%= fmt.timeAgo(l.createdAt) %></td>
+            </tr>
+          <% }) %>
+          </tbody>
+        </table></div>
+      <% } %>
+    </div>
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><div><h2>Konsultasi mendatang</h2><div class="sub">Dari booking Acuity</div></div></div>
+      <div class="card-body flush">
+        <% if (!upcoming.length) { %>
+          <div class="empty" style="padding:24px"><strong>Belum ada jadwal</strong>Booking masuk lewat Zapier → Acuity.</div>
+        <% } else { %>
+          <ul class="list">
+            <% upcoming.forEach(function (b) { const d = new Date(b.appointment_at); %>
+              <li>
+                <div class="date-chip"><div class="m"><%= d.toLocaleDateString('id-ID', { month: 'short', timeZone: fmt.TIMEZONE }) %></div><div class="d"><%= d.toLocaleDateString('id-ID', { day: 'numeric', timeZone: fmt.TIMEZONE }) %></div></div>
+                <div class="grow"><div class="title"><%= b.client_name || b.email || 'Klien' %></div><div class="small muted"><%= d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: fmt.TIMEZONE }) %> · <%= b.rma_name || fmt.consultationType(b.appointment_type) %></div></div>
+                <% if (b.paid) { %><span class="badge b-green">Lunas</span><% } else { %><span class="badge b-amber">Belum bayar</span><% } %>
+              </li>
+            <% }) %>
+          </ul>
+        <% } %>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div><h2>Meeting summary terbaru</h2><div class="sub">Dari Granola &amp; input manual</div></div></div>
+      <div class="card-body flush">
+        <% if (!recentSummaries.length) { %>
+          <div class="empty" style="padding:24px"><strong>Belum ada summary</strong>Summary Granola masuk otomatis setelah Zap aktif.</div>
+        <% } else { %>
+          <ul class="list">
+            <% recentSummaries.forEach(function (s) { %>
+              <li>
+                <div class="grow"><a class="title" href="/summaries/<%= s.id %>"><%= s.title || s.lead_name || 'Meeting summary' %></a><div class="small muted"><%= fmt.fmtDate(s.meeting_date || s.created_at) %><%= s.consultant_name ? ' · ' + s.consultant_name : '' %></div></div>
+                <% if (!s.insightly_lead_id) { %><span class="badge b-amber">Belum terhubung</span><% } else if (s.source === 'granola') { %><span class="badge b-violet">Granola</span><% } else { %><span class="badge b-gray">Manual</span><% } %>
+              </li>
+            <% }) %>
+          </ul>
+        <% } %>
+      </div>
+    </div>
+  </div>
+</div>
+<%- include('partials/bottom') %>

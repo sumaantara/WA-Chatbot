@@ -1,29 +1,42 @@
 <!doctype html>
 <html lang="id">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Login — <%= businessName %> Dashboard</title>
-  <link rel="stylesheet" href="/style.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Masuk · <%= businessName %> Leads</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css?v=5">
 </head>
 <body>
-  <div class="login-wrap">
-    <div class="card login-card">
-      <h1><%= businessName %></h1>
-      <p class="muted">Leads Dashboard — login konsultan</p>
-      <% if (error) { %>
-        <p class="error-text"><%= error %></p>
-      <% } %>
-      <form method="post" action="/login">
-        <label>Username</label>
-        <input type="text" name="username" autocomplete="username" required />
-        <label>Password</label>
-        <input type="password" name="password" autocomplete="current-password" required />
-        <div style="margin-top:16px;">
-          <button class="btn" type="submit" style="width:100%;">Masuk</button>
-        </div>
-      </form>
+<div class="login-page">
+  <section class="login-hero">
+    <div class="brand" style="padding:0">
+      <div class="brand-mark">ON</div>
+      <div><div class="brand-name"><%= businessName %></div><div class="brand-sub">Leads Dashboard</div></div>
     </div>
-  </div>
+    <div>
+      <h1>Dari chat WhatsApp sampai konsultasi RMA, dalam satu tempat.</h1>
+      <p>Pantau berapa chat yang masuk, siapa yang qualified, lead di Insightly, pembayaran konsultasi, dan meeting summary dari Granola.</p>
+      <div class="points">
+        <div><%- icon('funnel') %> Funnel konversi bot real-time</div>
+        <div><%- icon('card') %> Status booking &amp; pembayaran konsultasi</div>
+        <div><%- icon('file') %> Meeting summary Granola masuk otomatis</div>
+      </div>
+    </div>
+    <div class="small" style="color:#7f93b5">Akses khusus tim internal.</div>
+  </section>
+  <section class="login-form-wrap">
+    <form class="login-form" method="post" action="/login">
+      <h2>Masuk</h2>
+      <p class="muted" style="margin:0 0 22px">Gunakan akun dashboard tim konsultan.</p>
+      <% if (error) { %><div class="alert alert-error"><%- icon('alert') %><div><%= error %></div></div><% } %>
+      <div class="field"><label for="username">Username</label><input id="username" type="text" name="username" autocomplete="username" required autofocus></div>
+      <div class="field"><label for="password">Password</label><input id="password" type="password" name="password" autocomplete="current-password" required></div>
+      <button class="btn btn-primary" type="submit" style="width:100%;margin-top:6px;padding:10px">Masuk</button>
+    </form>
+  </section>
+</div>
 </body>
 </html>
