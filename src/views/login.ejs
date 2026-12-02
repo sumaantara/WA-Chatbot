@@ -8,35 +8,194 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/style.css?v=5">
+
+  <style>
+    .password-input-wrap {
+      position: relative;
+    }
+
+    .password-input-wrap input {
+      width: 100%;
+      padding-right: 48px;
+    }
+
+    .password-toggle {
+      position: absolute;
+      top: 50%;
+      right: 12px;
+      transform: translateY(-50%);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: #64748b;
+      cursor: pointer;
+    }
+
+    .password-toggle:hover {
+      background: rgba(100, 116, 139, .10);
+      color: #1e293b;
+    }
+
+    .password-toggle:focus-visible {
+      outline: 2px solid #2563eb;
+      outline-offset: 2px;
+    }
+
+    .password-toggle svg {
+      width: 20px;
+      height: 20px;
+    }
+  </style>
 </head>
+
 <body>
 <div class="login-page">
+
   <section class="login-hero">
     <div class="brand" style="padding:0">
       <div class="brand-mark">ON</div>
-      <div><div class="brand-name"><%= businessName %></div><div class="brand-sub">Leads Dashboard</div></div>
+      <div>
+        <div class="brand-name"><%= businessName %></div>
+        <div class="brand-sub">Leads Dashboard</div>
+      </div>
     </div>
+
     <div>
       <h1>Dari chat WhatsApp sampai konsultasi RMA, dalam satu tempat.</h1>
-      <p>Pantau berapa chat yang masuk, siapa yang qualified, lead di Insightly, pembayaran konsultasi, dan meeting summary dari Granola.</p>
+      <p>
+        Pantau berapa chat yang masuk, siapa yang qualified,
+        lead di Insightly, pembayaran konsultasi, dan meeting
+        summary dari Granola.
+      </p>
+
       <div class="points">
         <div><%- icon('funnel') %> Funnel konversi bot real-time</div>
         <div><%- icon('card') %> Status booking &amp; pembayaran konsultasi</div>
         <div><%- icon('file') %> Meeting summary Granola masuk otomatis</div>
       </div>
     </div>
-    <div class="small" style="color:#7f93b5">Akses khusus tim internal.</div>
+
+    <div class="small" style="color:#7f93b5">
+      Akses khusus tim internal.
+    </div>
   </section>
+
   <section class="login-form-wrap">
     <form class="login-form" method="post" action="/login">
+
       <h2>Masuk</h2>
-      <p class="muted" style="margin:0 0 22px">Gunakan akun dashboard tim konsultan.</p>
-      <% if (error) { %><div class="alert alert-error"><%- icon('alert') %><div><%= error %></div></div><% } %>
-      <div class="field"><label for="username">Username</label><input id="username" type="text" name="username" autocomplete="username" required autofocus></div>
-      <div class="field"><label for="password">Password</label><input id="password" type="password" name="password" autocomplete="current-password" required></div>
-      <button class="btn btn-primary" type="submit" style="width:100%;margin-top:6px;padding:10px">Masuk</button>
+      <p class="muted" style="margin:0 0 22px">
+        Gunakan akun dashboard tim konsultan.
+      </p>
+
+      <% if (error) { %>
+        <div class="alert alert-error">
+          <%- icon('alert') %>
+          <div><%= error %></div>
+        </div>
+      <% } %>
+
+      <div class="field">
+        <label for="username">Username</label>
+        <input
+          id="username"
+          type="text"
+          name="username"
+          autocomplete="username"
+          required
+          autofocus
+        >
+      </div>
+
+      <div class="field">
+        <label for="password">Password</label>
+
+        <div class="password-input-wrap">
+          <input
+            id="password"
+            type="password"
+            name="password"
+            autocomplete="current-password"
+            required
+          >
+
+          <button
+            class="password-toggle"
+            type="button"
+            id="password-toggle"
+            aria-label="Tampilkan password"
+            aria-pressed="false"
+          >
+            <svg
+              id="password-eye-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <button
+        class="btn btn-primary"
+        type="submit"
+        style="width:100%;margin-top:6px;padding:10px"
+      >
+        Masuk
+      </button>
+
     </form>
   </section>
 </div>
+
+<script>
+  (() => {
+    const password = document.getElementById('password');
+    const toggle = document.getElementById('password-toggle');
+    const eyeIcon = document.getElementById('password-eye-icon');
+
+    toggle.addEventListener('click', () => {
+      const showPassword = password.type === 'password';
+
+      password.type = showPassword ? 'text' : 'password';
+
+      toggle.setAttribute(
+        'aria-label',
+        showPassword ? 'Sembunyikan password' : 'Tampilkan password'
+      );
+
+      toggle.setAttribute(
+        'aria-pressed',
+        String(showPassword)
+      );
+
+      eyeIcon.innerHTML = showPassword
+        ? `
+          <path d="M3 3l18 18"></path>
+          <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"></path>
+          <path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a16 16 0 0 1-3 3.8"></path>
+          <path d="M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7a10.8 10.8 0 0 0 4-.8"></path>
+        `
+        : `
+          <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path>
+          <circle cx="12" cy="12" r="3"></circle>
+        `;
+    });
+  })();
+</script>
+
 </body>
 </html>
