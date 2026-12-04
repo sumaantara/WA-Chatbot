@@ -34,8 +34,21 @@
                       ? JSON.stringify(value)
                       : String(value);
                 const displayText = fullText.length > 180 ? fullText.slice(0, 177) + '...' : fullText;
+                const isCaseSummary = /^(case[_\s-]?)?summary$/i.test(column);
               %>
-                <td class="ticket-value" title="<%= fullText %>"><%= displayText %></td>
+                <% if (isCaseSummary && fullText !== '—') { %>
+                  <td class="ticket-value ticket-summary-cell">
+                    <details class="ticket-summary">
+                      <summary>
+                        <span class="ticket-summary-preview"><%= displayText %></span>
+                        <span class="ticket-summary-toggle">Details</span>
+                      </summary>
+                      <div class="ticket-summary-content"><%= fullText %></div>
+                    </details>
+                  </td>
+                <% } else { %>
+                  <td class="ticket-value" title="<%= fullText %>"><%= displayText %></td>
+                <% } %>
               <% }) %>
             </tr>
           <% }) %>

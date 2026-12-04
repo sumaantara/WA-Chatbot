@@ -185,6 +185,14 @@ table.table { width: 100%; border-collapse: collapse; }
 .table tbody tr:hover { background: #fafbfd; }
 .table tr.clickable { cursor: pointer; }
 .table td.ticket-value { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.table td.ticket-summary-cell { max-width: 420px; min-width: 280px; overflow: visible; vertical-align: top; white-space: normal; }
+.ticket-summary summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; list-style: none; }
+.ticket-summary summary::-webkit-details-marker { display: none; }
+.ticket-summary-preview { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ticket-summary-toggle { flex: none; color: var(--primary); font-weight: 600; white-space: nowrap; }
+.ticket-summary-toggle::after { content: "+"; margin-left: 4px; }
+.ticket-summary[open] .ticket-summary-toggle::after { content: "-"; }
+.ticket-summary-content { margin-top: 10px; padding: 10px 12px; border-radius: 6px; background: var(--surface-2); color: var(--text-2); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .person { display: flex; align-items: center; gap: 11px; min-width: 0; }
 .person .name { font-weight: 600; color: var(--text); }
 .person .meta { color: var(--text-3); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
