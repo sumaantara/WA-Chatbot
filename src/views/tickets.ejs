@@ -45,7 +45,6 @@
     <% if (!statusColumn) { %>
       <div class="alert alert-warn"><%- icon('alert') %><div>Tabel <span class="mono">case_tickets</span> belum memiliki kolom <span class="mono">status</span>, jadi status tidak bisa diubah dari dashboard.</div></div>
     <% } %>
-    <div class="alert alert-success ticket-status-alert" id="ticket-status-success" role="status" aria-live="polite" <%= statusSaved ? '' : 'hidden' %>><%- icon('check') %><div><%= statusSaved ? 'Status tiket berhasil diperbarui.' : '' %></div></div>
     <div class="alert alert-error ticket-status-alert" id="ticket-status-error" role="alert" hidden><%- icon('alert') %><div></div></div>
     <% if (!leadIdColumn) { %>
       <div class="alert alert-info"><%- icon('link') %><div>Tautan ke lead akan muncul jika record tiket memiliki kolom <span class="mono">insightly_lead_id</span>.</div></div>
@@ -87,7 +86,7 @@
               %>
                   <% if (isStatusColumn) { %>
                     <td class="ticket-status-cell">
-                      <form class="ticket-status-form" method="post" action="/tickets/<%= encodeURIComponent(String(ticket[idColumn])) %>/status" data-ticket-id="<%= idValue %>">
+                      <form class="ticket-status-form" method="post" action="/tickets/<%= encodeURIComponent(String(ticket[idColumn])) %>/status">
                         <input type="hidden" name="status" value="<%= isOpen ? 'CLOSED' : 'OPEN' %>">
                         <button
                           class="ticket-status-switch <%= isOpen ? 'is-open' : 'is-closed' %>"
@@ -157,11 +156,9 @@
 
         const button = form.querySelector('.ticket-status-switch');
         const statusInput = form.querySelector('input[name="status"]');
-        const successAlert = document.getElementById('ticket-status-success');
         const errorAlert = document.getElementById('ticket-status-error');
         const targetStatus = statusInput.value;
         const previousStatus = button.classList.contains('is-open') ? 'OPEN' : 'CLOSED';
-        const ticketId = form.dataset.ticketId;
         const requestBody = new URLSearchParams(new FormData(form));
         const setStatus = function (status) {
           const isOpen = status === 'OPEN';
@@ -189,8 +186,6 @@
           }
 
           setStatus(result.status);
-          successAlert.querySelector('div').textContent = 'Tiket #' + ticketId + ' berhasil diubah menjadi ' + result.status + '.';
-          successAlert.hidden = false;
         } catch (error) {
           setStatus(previousStatus);
           errorAlert.querySelector('div').textContent = error.message || 'Gagal memperbarui status tiket.';
