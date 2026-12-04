@@ -296,12 +296,7 @@ router.get("/tickets", async (req, res, next) => {
   try {
     const result = await query(
       `SELECT * FROM case_tickets AS ticket
-       ORDER BY COALESCE(
-         to_jsonb(ticket)->>'created_at',
-         to_jsonb(ticket)->>'createdAt',
-         to_jsonb(ticket)->>'created_on',
-         to_jsonb(ticket)->>'created'
-       ) DESC NULLS LAST
+       ORDER BY id ASC
        LIMIT 300`
     );
     res.render("tickets", {
