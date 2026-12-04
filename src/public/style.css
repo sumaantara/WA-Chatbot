@@ -191,6 +191,8 @@ table.table { width: 100%; border-collapse: collapse; }
 .ticket-expand-button { width: 28px; height: 28px; border: 1px solid var(--border); border-radius: 7px; background: #fff; color: var(--primary); font-size: 18px; font-weight: 600; line-height: 1; cursor: pointer; }
 .ticket-expand-button:hover, .ticket-expand-button[aria-expanded="true"] { border-color: var(--primary); background: var(--primary-soft); }
 .ticket-expand-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ticket-lead-link { color: var(--primary); font-weight: 600; text-decoration: none; }
+.ticket-lead-link:hover { text-decoration: underline; }
 .ticket-details-row td { padding: 14px 18px; background: var(--surface-2); white-space: normal; }
 .ticket-details-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 0; }
 .ticket-detail-item { min-width: 0; padding: 11px 13px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }

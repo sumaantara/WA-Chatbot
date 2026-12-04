@@ -8,10 +8,16 @@
 
 <%
   const idColumn = columns.find(function (column) { return column.toLowerCase() === 'id'; }) || columns[0];
+  const leadIdColumn = columns.find(function (column) {
+    return /^insightly[_\s-]*lead[_\s-]*id$/i.test(column);
+  });
   const longTextColumn = /summary|description|message|transcript|notes|body|content/i;
-  const visibleColumns = columns
-    .filter(function (column) { return column !== idColumn && !longTextColumn.test(column); })
-    .slice(0, 4);
+  const visibleColumns = [
+    ...(leadIdColumn && leadIdColumn !== idColumn ? [leadIdColumn] : []),
+    ...columns.filter(function (column) {
+      return column !== idColumn && column !== leadIdColumn && !longTextColumn.test(column);
+    }),
+  ].slice(0, 4);
   const detailColumns = columns.filter(function (column) {
     return column !== idColumn && !visibleColumns.includes(column);
   });
@@ -32,6 +38,9 @@
   <% } else if (!tickets.length) { %>
     <div class="empty"><%- icon('inbox', 30) %><strong>Belum ada tiket</strong>Record dari tabel <span class="mono">case_tickets</span> akan tampil di sini.</div>
   <% } else { %>
+    <% if (!leadIdColumn) { %>
+      <div class="alert alert-info"><%- icon('link') %><div>Tautan ke lead akan muncul jika record tiket memiliki kolom <span class="mono">insightly_lead_id</span>.</div></div>
+    <% } %>
     <div class="table-wrap">
       <table class="table ticket-table">
         <thead>
@@ -65,7 +74,13 @@
                 const fullText = ticketValue(ticket[column]);
                 const displayText = fullText.length > 70 ? fullText.slice(0, 67) + '...' : fullText;
               %>
-                <td class="ticket-value" title="<%= fullText %>"><%= displayText %></td>
+                <td class="ticket-value" title="<%= fullText %>">
+                  <% if (column === leadIdColumn && ticket[column] != null && ticket[column] !== '') { %>
+                    <a class="ticket-lead-link" href="/leads/<%= encodeURIComponent(String(ticket[column])) %>">Lead #<%= displayText %></a>
+                  <% } else { %>
+                    <%= displayText %>
+                  <% } %>
+                </td>
               <% }) %>
             </tr>
             <% if (detailColumns.length) { %>
@@ -75,7 +90,13 @@
                     <% detailColumns.forEach(function (column) { %>
                       <div class="ticket-detail-item">
                         <dt><%= ticketLabel(column) %></dt>
-                        <dd><%= ticketValue(ticket[column]) %></dd>
+                        <dd>
+                          <% if (column === leadIdColumn && ticket[column] != null && ticket[column] !== '') { %>
+                            <a class="ticket-lead-link" href="/leads/<%= encodeURIComponent(String(ticket[column])) %>">Buka lead #<%= ticketValue(ticket[column]) %></a>
+                          <% } else { %>
+                            <%= ticketValue(ticket[column]) %>
+                          <% } %>
+                        </dd>
                       </div>
                     <% }) %>
                   </dl>
