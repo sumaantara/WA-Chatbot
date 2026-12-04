@@ -7,11 +7,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=7">
+  <link rel="stylesheet" href="/style.css?v=8">
 </head>
 <body>
 <div class="app">
-  <aside class="sidebar">
+  <aside class="sidebar" id="app-sidebar">
     <div class="brand">
       <div class="brand-mark">ON</div>
       <div>
@@ -42,5 +42,13 @@
       <form method="post" action="/logout"><button class="logout-btn" type="submit"><%- icon('logout') %> Keluar</button></form>
     </div>
   </aside>
+  <button class="sidebar-backdrop" type="button" aria-label="Tutup menu" tabindex="-1" hidden></button>
   <main class="main">
+    <div class="mobile-topbar">
+      <button class="sidebar-toggle" type="button" aria-controls="app-sidebar" aria-expanded="false" aria-label="Buka menu">
+        <span class="mobile-menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span>Menu</span>
+      </button>
+      <span class="mobile-topbar-title"><%= businessName %> Leads</span>
+    </div>
     <div class="content">

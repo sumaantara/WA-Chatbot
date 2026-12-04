@@ -18,6 +18,59 @@
       setTimeout(function () { btn.innerHTML = old; }, 1500);
     });
   });
+
+  var app = document.querySelector('.app');
+  var sidebar = document.querySelector('.sidebar');
+  var sidebarToggle = document.querySelector('.sidebar-toggle');
+  var sidebarBackdrop = document.querySelector('.sidebar-backdrop');
+
+  if (app && sidebar && sidebarToggle && sidebarBackdrop) {
+    function closeSidebar(restoreFocus) {
+      app.classList.remove('sidebar-open');
+      document.body.classList.remove('sidebar-open');
+      sidebarBackdrop.hidden = true;
+      sidebarToggle.setAttribute('aria-expanded', 'false');
+      sidebarToggle.setAttribute('aria-label', 'Buka menu');
+      if (restoreFocus) sidebarToggle.focus();
+    }
+
+    sidebarToggle.addEventListener('click', function () {
+      if (sidebarToggle.getAttribute('aria-expanded') === 'true') {
+        closeSidebar(true);
+        return;
+      }
+
+      app.classList.add('sidebar-open');
+      document.body.classList.add('sidebar-open');
+      sidebarBackdrop.hidden = false;
+      sidebarToggle.setAttribute('aria-expanded', 'true');
+      sidebarToggle.setAttribute('aria-label', 'Tutup menu');
+      var firstLink = sidebar.querySelector('.nav a');
+      if (firstLink) firstLink.focus();
+    });
+
+    sidebarBackdrop.addEventListener('click', function () {
+      closeSidebar(true);
+    });
+
+    sidebar.querySelectorAll('.nav a').forEach(function (link) {
+      link.addEventListener('click', function () {
+        closeSidebar(false);
+      });
+    });
+
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && sidebarToggle.getAttribute('aria-expanded') === 'true') {
+        closeSidebar(true);
+      }
+    });
+
+    window.addEventListener('resize', function () {
+      if (window.innerWidth > 900 && sidebarToggle.getAttribute('aria-expanded') === 'true') {
+        closeSidebar(false);
+      }
+    });
+  }
 </script>
 </body>
 </html>
