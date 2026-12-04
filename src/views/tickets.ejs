@@ -49,6 +49,20 @@
     <% if (!leadIdColumn) { %>
       <div class="alert alert-info"><%- icon('link') %><div>Tautan ke lead akan muncul jika record tiket memiliki kolom <span class="mono">insightly_lead_id</span>.</div></div>
     <% } %>
+    <div class="toolbar ticket-toolbar">
+      <div class="search">
+        <%- icon('search', 16) %>
+        <input id="ticket-search" type="search" placeholder="Cari berdasarkan kolom tiket..." aria-label="Cari tiket">
+      </div>
+      <div class="ticket-page-size-control">
+        <label for="ticket-page-size">Baris per halaman</label>
+        <select id="ticket-page-size" class="ticket-page-size">
+          <% for (let pageSize = 10; pageSize <= 100; pageSize += 10) { %>
+            <option value="<%= pageSize %>"><%= pageSize %></option>
+          <% } %>
+        </select>
+      </div>
+    </div>
     <div class="table-wrap">
       <table class="table ticket-table">
         <thead>
@@ -65,7 +79,11 @@
             const detailId = 'ticket-details-' + rowIndex;
             const idValue = ticketValue(ticket[idColumn]);
           %>
-            <tr>
+            <tr
+              class="ticket-row"
+              data-search="<%= columns.filter(function (column) { return column !== statusColumn; }).map(function (column) { return ticketValue(ticket[column]); }).join(' ') %>"
+              data-status="<%= statusColumn ? ticketValue(ticket[statusColumn]) : '' %>"
+            >
               <td class="ticket-value ticket-id-cell" title="<%= idValue %>"><%= idValue %></td>
               <% if (detailColumns.length) { %>
                 <td class="ticket-expand-cell">
@@ -130,8 +148,17 @@
         </tbody>
       </table>
     </div>
+    <p class="empty ticket-no-results" id="ticket-no-results" hidden>Tidak ada tiket yang cocok dengan pencarian.</p>
+    <div class="ticket-pagination">
+      <span class="small muted" id="ticket-result-count" role="status" aria-live="polite"></span>
+      <div class="ticket-pagination-controls">
+        <button class="btn btn-ghost btn-sm" type="button" id="ticket-previous-page">Sebelumnya</button>
+        <span class="small muted">Halaman <span id="ticket-current-page">1</span> dari <span id="ticket-page-count">1</span></span>
+        <button class="btn btn-ghost btn-sm" type="button" id="ticket-next-page">Berikutnya</button>
+      </div>
+    </div>
     <% if (tickets.length === 300) { %>
-      <p class="small muted" style="padding:0 18px 14px;margin:0">Menampilkan maksimal 300 tiket terbaru.</p>
+      <p class="small muted ticket-limit-note">Pencarian dan filter berlaku pada maksimal 300 tiket yang dimuat.</p>
     <% } %>
   <% } %>
 </div>
@@ -149,6 +176,75 @@
         button.textContent = expanded ? '+' : '−';
       });
     });
+
+    const ticketRows = Array.from(document.querySelectorAll('.ticket-row'));
+    const ticketSearch = document.getElementById('ticket-search');
+    const ticketPageSize = document.getElementById('ticket-page-size');
+    const ticketResultCount = document.getElementById('ticket-result-count');
+    const ticketNoResults = document.getElementById('ticket-no-results');
+    const ticketCurrentPage = document.getElementById('ticket-current-page');
+    const ticketPageCount = document.getElementById('ticket-page-count');
+    const ticketPreviousPage = document.getElementById('ticket-previous-page');
+    const ticketNextPage = document.getElementById('ticket-next-page');
+    let currentTicketPage = 1;
+
+    function renderTicketPage() {
+      const searchTerm = ticketSearch.value.trim().toLowerCase();
+      const matchingRows = ticketRows.filter(function (row) {
+        return (row.dataset.search + ' ' + row.dataset.status).toLowerCase().includes(searchTerm);
+      });
+      const pageSize = Number(ticketPageSize.value);
+      const pageCount = Math.max(1, Math.ceil(matchingRows.length / pageSize));
+      currentTicketPage = Math.min(currentTicketPage, pageCount);
+
+      const startIndex = (currentTicketPage - 1) * pageSize;
+      const endIndex = Math.min(startIndex + pageSize, matchingRows.length);
+      const visibleRows = new Set(matchingRows.slice(startIndex, endIndex));
+
+      ticketRows.forEach(function (row) {
+        const isVisible = visibleRows.has(row);
+        row.hidden = !isVisible;
+
+        const detailsRow = row.nextElementSibling;
+        if (detailsRow && detailsRow.classList.contains('ticket-details-row')) {
+          const expandButton = row.querySelector('.ticket-expand-button');
+          const isExpanded = expandButton && expandButton.getAttribute('aria-expanded') === 'true';
+          detailsRow.hidden = !isVisible || !isExpanded;
+        }
+      });
+
+      ticketResultCount.textContent = matchingRows.length
+        ? 'Menampilkan ' + (startIndex + 1) + '-' + endIndex + ' dari ' + matchingRows.length + ' tiket'
+        : 'Menampilkan 0 dari 0 tiket';
+      ticketNoResults.hidden = matchingRows.length > 0;
+      ticketCurrentPage.textContent = String(currentTicketPage);
+      ticketPageCount.textContent = String(pageCount);
+      ticketPreviousPage.disabled = currentTicketPage <= 1;
+      ticketNextPage.disabled = currentTicketPage >= pageCount;
+    }
+
+    ticketSearch.addEventListener('input', function () {
+      currentTicketPage = 1;
+      renderTicketPage();
+    });
+    ticketPageSize.addEventListener('change', function () {
+      currentTicketPage = 1;
+      renderTicketPage();
+    });
+    ticketPreviousPage.addEventListener('click', function () {
+      if (currentTicketPage > 1) {
+        currentTicketPage -= 1;
+        renderTicketPage();
+      }
+    });
+    ticketNextPage.addEventListener('click', function () {
+      if (currentTicketPage < Number(ticketPageCount.textContent)) {
+        currentTicketPage += 1;
+        renderTicketPage();
+      }
+    });
+
+    renderTicketPage();
 
     document.querySelectorAll('.ticket-status-form').forEach(function (form) {
       form.addEventListener('submit', async function (event) {
@@ -186,6 +282,11 @@
           }
 
           setStatus(result.status);
+          const row = form.closest('.ticket-row');
+          if (row) {
+            row.dataset.status = result.status;
+            renderTicketPage();
+          }
         } catch (error) {
           setStatus(previousStatus);
           errorAlert.querySelector('div').textContent = error.message || 'Gagal memperbarui status tiket.';
