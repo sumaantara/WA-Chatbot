@@ -41,9 +41,15 @@
                     <details class="ticket-summary">
                       <summary>
                         <span class="ticket-summary-preview"><%= displayText %></span>
-                        <span class="ticket-summary-toggle">Details</span>
+                        <span class="ticket-summary-toggle">
+                          <span class="ticket-summary-open-label">Baca ringkasan</span>
+                          <span class="ticket-summary-close-label">Tutup</span>
+                        </span>
                       </summary>
-                      <div class="ticket-summary-content"><%= fullText %></div>
+                      <div class="ticket-summary-content">
+                        <div class="ticket-summary-heading">Ringkasan lengkap</div>
+                        <div class="ticket-summary-text"><%= fullText %></div>
+                      </div>
                     </details>
                   </td>
                 <% } else { %>

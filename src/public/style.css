@@ -189,10 +189,15 @@ table.table { width: 100%; border-collapse: collapse; }
 .ticket-summary summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; list-style: none; }
 .ticket-summary summary::-webkit-details-marker { display: none; }
 .ticket-summary-preview { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ticket-summary-toggle { flex: none; color: var(--primary); font-weight: 600; white-space: nowrap; }
-.ticket-summary-toggle::after { content: "+"; margin-left: 4px; }
+.ticket-summary-toggle { flex: none; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: var(--primary); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.ticket-summary-toggle::after { content: "+"; margin-left: 5px; }
+.ticket-summary[open] .ticket-summary-toggle { background: var(--primary-soft); }
 .ticket-summary[open] .ticket-summary-toggle::after { content: "-"; }
-.ticket-summary-content { margin-top: 10px; padding: 10px 12px; border-radius: 6px; background: var(--surface-2); color: var(--text-2); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ticket-summary-close-label, .ticket-summary[open] .ticket-summary-open-label { display: none; }
+.ticket-summary[open] .ticket-summary-close-label { display: inline; }
+.ticket-summary-content { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--text-2); }
+.ticket-summary-heading { margin-bottom: 7px; color: var(--text-3); font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.ticket-summary-text { max-height: 360px; overflow-y: auto; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .person { display: flex; align-items: center; gap: 11px; min-width: 0; }
 .person .name { font-weight: 600; color: var(--text); }
 .person .meta { color: var(--text-3); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
