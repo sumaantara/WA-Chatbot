@@ -11,11 +11,15 @@
   const leadIdColumn = columns.find(function (column) {
     return /^insightly[_\s-]*lead[_\s-]*id$/i.test(column);
   });
+  const statusColumn = columns.find(function (column) {
+    return /^status$/i.test(column);
+  });
   const longTextColumn = /summary|description|message|transcript|notes|body|content/i;
   const visibleColumns = [
+    ...(statusColumn && statusColumn !== idColumn ? [statusColumn] : []),
     ...(leadIdColumn && leadIdColumn !== idColumn ? [leadIdColumn] : []),
     ...columns.filter(function (column) {
-      return column !== idColumn && column !== leadIdColumn && !longTextColumn.test(column);
+      return column !== idColumn && column !== statusColumn && column !== leadIdColumn && !longTextColumn.test(column);
     }),
   ].slice(0, 4);
   const detailColumns = columns.filter(function (column) {
@@ -38,6 +42,12 @@
   <% } else if (!tickets.length) { %>
     <div class="empty"><%- icon('inbox', 30) %><strong>Belum ada tiket</strong>Record dari tabel <span class="mono">case_tickets</span> akan tampil di sini.</div>
   <% } else { %>
+    <% if (!statusColumn) { %>
+      <div class="alert alert-warn"><%- icon('alert') %><div>Tabel <span class="mono">case_tickets</span> belum memiliki kolom <span class="mono">status</span>, jadi status tidak bisa diubah dari dashboard.</div></div>
+    <% } %>
+    <% if (statusSaved) { %>
+      <div class="alert alert-success"><%- icon('check') %><div>Status tiket berhasil diperbarui.</div></div>
+    <% } %>
     <% if (!leadIdColumn) { %>
       <div class="alert alert-info"><%- icon('link') %><div>Tautan ke lead akan muncul jika record tiket memiliki kolom <span class="mono">insightly_lead_id</span>.</div></div>
     <% } %>
@@ -73,14 +83,36 @@
               <% visibleColumns.forEach(function (column) {
                 const fullText = ticketValue(ticket[column]);
                 const displayText = fullText.length > 70 ? fullText.slice(0, 67) + '...' : fullText;
+                  const isStatusColumn = column === statusColumn;
+                  const isOpen = isStatusColumn && String(ticket[column]).toUpperCase() === 'OPEN';
               %>
-                <td class="ticket-value" title="<%= fullText %>">
-                  <% if (column === leadIdColumn && ticket[column] != null && ticket[column] !== '') { %>
-                    <a class="ticket-lead-link" href="/leads/<%= encodeURIComponent(String(ticket[column])) %>">Lead #<%= displayText %></a>
+                  <% if (isStatusColumn) { %>
+                    <td class="ticket-status-cell">
+                      <form method="post" action="/tickets/<%= encodeURIComponent(String(ticket[idColumn])) %>/status">
+                        <input type="hidden" name="status" value="<%= isOpen ? 'CLOSED' : 'OPEN' %>">
+                        <button
+                          class="ticket-status-switch <%= isOpen ? 'is-open' : 'is-closed' %>"
+                          type="submit"
+                          role="switch"
+                          aria-checked="<%= isOpen %>"
+                          aria-label="Status <%= isOpen ? 'OPEN' : 'CLOSED' %>; klik untuk mengubah"
+                          title="Klik untuk mengubah status"
+                        >
+                          <span>CLOSED</span>
+                          <span class="ticket-status-knob" aria-hidden="true"></span>
+                          <span>OPEN</span>
+                        </button>
+                      </form>
+                    </td>
                   <% } else { %>
+                    <td class="ticket-value" title="<%= fullText %>">
+                      <% if (column === leadIdColumn && ticket[column] != null && ticket[column] !== '') { %>
+                    <a class="ticket-lead-link" href="/leads/<%= encodeURIComponent(String(ticket[column])) %>">Lead #<%= displayText %></a>
+                      <% } else { %>
                     <%= displayText %>
+                      <% } %>
+                    </td>
                   <% } %>
-                </td>
               <% }) %>
             </tr>
             <% if (detailColumns.length) { %>

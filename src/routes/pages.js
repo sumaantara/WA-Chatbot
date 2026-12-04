@@ -305,6 +305,7 @@ router.get("/tickets", async (req, res, next) => {
       tickets: result.rows,
       columns: result.fields.map((field) => field.name),
       tableError: null,
+      statusSaved: req.query.saved === "status",
     });
   } catch (err) {
     if (err.code === "42P01") {
@@ -314,8 +315,37 @@ router.get("/tickets", async (req, res, next) => {
         tickets: [],
         columns: [],
         tableError: "Tabel case_tickets belum tersedia di schema public database Supabase Chatbot.",
+        statusSaved: false,
       });
     }
+    next(err);
+  }
+});
+
+router.post("/tickets/:id/status", async (req, res, next) => {
+  const status = req.body.status;
+  if (status !== "OPEN" && status !== "CLOSED") {
+    return res.status(400).render("error", {
+      active: "tickets",
+      title: "Status tidak valid",
+      message: "Status tiket harus OPEN atau CLOSED.",
+    });
+  }
+
+  try {
+    const result = await query(
+      "UPDATE case_tickets SET status = $1 WHERE id = $2 RETURNING id",
+      [status, req.params.id]
+    );
+    if (!result.rowCount) {
+      return res.status(404).render("error", {
+        active: "tickets",
+        title: "Tiket tidak ditemukan",
+        message: `Tiket #${req.params.id} tidak ditemukan.`,
+      });
+    }
+    res.redirect("/tickets?saved=status");
+  } catch (err) {
     next(err);
   }
 });
