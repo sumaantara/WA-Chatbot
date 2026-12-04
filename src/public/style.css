@@ -194,9 +194,9 @@ table.table { width: 100%; border-collapse: collapse; }
 .ticket-expand-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .ticket-status-cell form { margin: 0; }
 .ticket-status-alert[hidden] { display: none; }
-.ticket-status-switch { position: relative; display: grid; grid-template-columns: 1fr 26px 1fr; align-items: center; width: 138px; height: 34px; padding: 3px; border: 1px solid; border-radius: 999px; font: inherit; font-size: 9px; font-weight: 700; cursor: pointer; }
+.ticket-status-switch { position: relative; display: flex; align-items: center; justify-content: flex-end; width: 118px; height: 34px; padding: 3px 8px 3px 36px; appearance: none; -webkit-appearance: none; border: 1px solid; border-radius: 999px; font: inherit; font-size: 9px; font-weight: 700; cursor: pointer; }
 .ticket-status-switch.is-closed { border-color: #efc5c5; background: var(--red-soft); color: var(--red); }
-.ticket-status-switch.is-open { border-color: #b9e3d1; background: var(--green-soft); color: var(--green); }
+.ticket-status-switch.is-open { justify-content: flex-start; padding: 3px 36px 3px 8px; border-color: #b9e3d1; background: var(--green-soft); color: var(--green); }
 .ticket-status-knob { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(15, 27, 45, 0.22); transition: left 0.18s ease; }
 .ticket-status-switch.is-open .ticket-status-knob { left: calc(100% - 29px); }
 .ticket-status-switch:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }

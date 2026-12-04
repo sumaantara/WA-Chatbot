@@ -45,11 +45,7 @@
     <% if (!statusColumn) { %>
       <div class="alert alert-warn"><%- icon('alert') %><div>Tabel <span class="mono">case_tickets</span> belum memiliki kolom <span class="mono">status</span>, jadi status tidak bisa diubah dari dashboard.</div></div>
     <% } %>
-    <% if (statusSaved) { %>
-      <div class="alert alert-success ticket-status-alert" id="ticket-status-success" role="status" aria-live="polite"><%- icon('check') %><div>Status tiket berhasil diperbarui.</div></div>
-    <% } else { %>
-      <div class="alert alert-success ticket-status-alert" id="ticket-status-success" role="status" aria-live="polite" hidden><%- icon('check') %><div></div></div>
-    <% } %>
+    <div class="alert alert-success ticket-status-alert" id="ticket-status-success" role="status" aria-live="polite" <%= statusSaved ? '' : 'hidden' %>><%- icon('check') %><div><%= statusSaved ? 'Status tiket berhasil diperbarui.' : '' %></div></div>
     <div class="alert alert-error ticket-status-alert" id="ticket-status-error" role="alert" hidden><%- icon('alert') %><div></div></div>
     <% if (!leadIdColumn) { %>
       <div class="alert alert-info"><%- icon('link') %><div>Tautan ke lead akan muncul jika record tiket memiliki kolom <span class="mono">insightly_lead_id</span>.</div></div>
@@ -101,9 +97,8 @@
                           aria-label="Status <%= isOpen ? 'OPEN' : 'CLOSED' %>; klik untuk mengubah"
                           title="Klik untuk mengubah status"
                         >
-                          <span>CLOSED</span>
                           <span class="ticket-status-knob" aria-hidden="true"></span>
-                          <span>OPEN</span>
+                          <span class="ticket-status-label"><%= isOpen ? 'OPEN' : 'CLOSED' %></span>
                         </button>
                       </form>
                     </td>
@@ -125,13 +120,7 @@
                     <% detailColumns.forEach(function (column) { %>
                       <div class="ticket-detail-item">
                         <dt><%= ticketLabel(column) %></dt>
-                        <dd>
-                          <% if (column === leadIdColumn && ticket[column] != null && ticket[column] !== '') { %>
-                            <a class="ticket-lead-link" href="/leads/<%= encodeURIComponent(String(ticket[column])) %>">Buka lead #<%= ticketValue(ticket[column]) %></a>
-                          <% } else { %>
-                            <%= ticketValue(ticket[column]) %>
-                          <% } %>
-                        </dd>
+                        <dd><%= ticketValue(ticket[column]) %></dd>
                       </div>
                     <% }) %>
                   </dl>
@@ -180,6 +169,7 @@
           button.classList.toggle('is-closed', !isOpen);
           button.setAttribute('aria-checked', String(isOpen));
           button.setAttribute('aria-label', 'Status ' + status + '; klik untuk mengubah');
+          button.querySelector('.ticket-status-label').textContent = status;
           statusInput.value = isOpen ? 'CLOSED' : 'OPEN';
         };
 
