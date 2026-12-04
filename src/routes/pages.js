@@ -323,8 +323,10 @@ router.get("/tickets", async (req, res, next) => {
 });
 
 router.post("/tickets/:id/status", async (req, res, next) => {
+  const wantsJson = (req.get("accept") || "").includes("application/json");
   const status = req.body.status;
   if (status !== "OPEN" && status !== "CLOSED") {
+    if (wantsJson) return res.status(400).json({ ok: false, error: "Status tiket harus OPEN atau CLOSED." });
     return res.status(400).render("error", {
       active: "tickets",
       title: "Status tidak valid",
@@ -338,14 +340,20 @@ router.post("/tickets/:id/status", async (req, res, next) => {
       [status, req.params.id]
     );
     if (!result.rowCount) {
+      if (wantsJson) return res.status(404).json({ ok: false, error: `Tiket #${req.params.id} tidak ditemukan.` });
       return res.status(404).render("error", {
         active: "tickets",
         title: "Tiket tidak ditemukan",
         message: `Tiket #${req.params.id} tidak ditemukan.`,
       });
     }
+    if (wantsJson) return res.json({ ok: true, status });
     res.redirect("/tickets?saved=status");
   } catch (err) {
+    if (wantsJson) {
+      console.error("[dashboard] Gagal memperbarui status tiket:", err);
+      return res.status(500).json({ ok: false, error: "Gagal memperbarui status tiket. Silakan coba lagi." });
+    }
     next(err);
   }
 });

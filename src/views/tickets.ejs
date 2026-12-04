@@ -46,8 +46,11 @@
       <div class="alert alert-warn"><%- icon('alert') %><div>Tabel <span class="mono">case_tickets</span> belum memiliki kolom <span class="mono">status</span>, jadi status tidak bisa diubah dari dashboard.</div></div>
     <% } %>
     <% if (statusSaved) { %>
-      <div class="alert alert-success"><%- icon('check') %><div>Status tiket berhasil diperbarui.</div></div>
+      <div class="alert alert-success ticket-status-alert" id="ticket-status-success" role="status" aria-live="polite"><%- icon('check') %><div>Status tiket berhasil diperbarui.</div></div>
+    <% } else { %>
+      <div class="alert alert-success ticket-status-alert" id="ticket-status-success" role="status" aria-live="polite" hidden><%- icon('check') %><div></div></div>
     <% } %>
+    <div class="alert alert-error ticket-status-alert" id="ticket-status-error" role="alert" hidden><%- icon('alert') %><div></div></div>
     <% if (!leadIdColumn) { %>
       <div class="alert alert-info"><%- icon('link') %><div>Tautan ke lead akan muncul jika record tiket memiliki kolom <span class="mono">insightly_lead_id</span>.</div></div>
     <% } %>
@@ -88,7 +91,7 @@
               %>
                   <% if (isStatusColumn) { %>
                     <td class="ticket-status-cell">
-                      <form method="post" action="/tickets/<%= encodeURIComponent(String(ticket[idColumn])) %>/status">
+                      <form class="ticket-status-form" method="post" action="/tickets/<%= encodeURIComponent(String(ticket[idColumn])) %>/status" data-ticket-id="<%= idValue %>">
                         <input type="hidden" name="status" value="<%= isOpen ? 'CLOSED' : 'OPEN' %>">
                         <button
                           class="ticket-status-switch <%= isOpen ? 'is-open' : 'is-closed' %>"
@@ -144,7 +147,7 @@
     <% } %>
   <% } %>
 </div>
-<% if (detailColumns.length && tickets.length) { %>
+<% if (tickets.length) { %>
   <script>
     document.querySelectorAll('.ticket-expand-button').forEach(function (button) {
       button.addEventListener('click', function () {
@@ -156,6 +159,55 @@
         button.setAttribute('aria-expanded', String(!expanded));
         button.setAttribute('aria-label', expanded ? 'Tampilkan detail tiket' : 'Sembunyikan detail tiket');
         button.textContent = expanded ? '+' : '−';
+      });
+    });
+
+    document.querySelectorAll('.ticket-status-form').forEach(function (form) {
+      form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+
+        const button = form.querySelector('.ticket-status-switch');
+        const statusInput = form.querySelector('input[name="status"]');
+        const successAlert = document.getElementById('ticket-status-success');
+        const errorAlert = document.getElementById('ticket-status-error');
+        const targetStatus = statusInput.value;
+        const previousStatus = button.classList.contains('is-open') ? 'OPEN' : 'CLOSED';
+        const ticketId = form.dataset.ticketId;
+        const requestBody = new URLSearchParams(new FormData(form));
+        const setStatus = function (status) {
+          const isOpen = status === 'OPEN';
+          button.classList.toggle('is-open', isOpen);
+          button.classList.toggle('is-closed', !isOpen);
+          button.setAttribute('aria-checked', String(isOpen));
+          button.setAttribute('aria-label', 'Status ' + status + '; klik untuk mengubah');
+          statusInput.value = isOpen ? 'CLOSED' : 'OPEN';
+        };
+
+        setStatus(targetStatus);
+        button.disabled = true;
+        errorAlert.hidden = true;
+
+        try {
+          const response = await fetch(form.action, {
+            method: 'POST',
+            headers: { Accept: 'application/json' },
+            body: requestBody
+          });
+          const result = await response.json();
+          if (!response.ok || !result.ok) {
+            throw new Error(result.error || 'Gagal memperbarui status tiket.');
+          }
+
+          setStatus(result.status);
+          successAlert.querySelector('div').textContent = 'Tiket #' + ticketId + ' berhasil diubah menjadi ' + result.status + '.';
+          successAlert.hidden = false;
+        } catch (error) {
+          setStatus(previousStatus);
+          errorAlert.querySelector('div').textContent = error.message || 'Gagal memperbarui status tiket.';
+          errorAlert.hidden = false;
+        } finally {
+          button.disabled = false;
+        }
       });
     });
   </script>
