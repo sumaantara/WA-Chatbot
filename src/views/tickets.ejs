@@ -6,6 +6,26 @@
   </div>
 </div>
 
+<%
+  const idColumn = columns.find(function (column) { return column.toLowerCase() === 'id'; }) || columns[0];
+  const longTextColumn = /summary|description|message|transcript|notes|body|content/i;
+  const visibleColumns = columns
+    .filter(function (column) { return column !== idColumn && !longTextColumn.test(column); })
+    .slice(0, 4);
+  const detailColumns = columns.filter(function (column) {
+    return column !== idColumn && !visibleColumns.includes(column);
+  });
+  const ticketValue = function (value) {
+    if (value == null || value === '') return '—';
+    if (value instanceof Date) return fmt.fmtDateTime(value);
+    if (typeof value === 'object') return JSON.stringify(value);
+    return String(value);
+  };
+  const ticketLabel = function (column) {
+    return column.replace(/_/g, ' ').replace(/\b\w/g, function (letter) { return letter.toUpperCase(); });
+  };
+%>
+
 <div class="card">
   <% if (tableError) { %>
     <div class="alert alert-error"><%- icon('database') %><div><%= tableError %></div></div>
@@ -13,50 +33,55 @@
     <div class="empty"><%- icon('inbox', 30) %><strong>Belum ada tiket</strong>Record dari tabel <span class="mono">case_tickets</span> akan tampil di sini.</div>
   <% } else { %>
     <div class="table-wrap">
-      <table class="table">
+      <table class="table ticket-table">
         <thead>
           <tr>
-            <% columns.forEach(function (column) { %>
-              <th><%= column.replace(/_/g, ' ').replace(/\b\w/g, function (letter) { return letter.toUpperCase(); }) %></th>
+            <th class="ticket-id-column"><%= ticketLabel(idColumn) %></th>
+            <% if (detailColumns.length) { %><th class="ticket-expand-column"><span class="sr-only">Detail</span></th><% } %>
+            <% visibleColumns.forEach(function (column) { %>
+              <th><%= ticketLabel(column) %></th>
             <% }) %>
           </tr>
         </thead>
         <tbody>
-          <% tickets.forEach(function (ticket) { %>
+          <% tickets.forEach(function (ticket, rowIndex) {
+            const detailId = 'ticket-details-' + rowIndex;
+            const idValue = ticketValue(ticket[idColumn]);
+          %>
             <tr>
-              <% columns.forEach(function (column) {
-                const value = ticket[column];
-                const fullText = value == null || value === ''
-                  ? '—'
-                  : value instanceof Date
-                    ? fmt.fmtDateTime(value)
-                    : typeof value === 'object'
-                      ? JSON.stringify(value)
-                      : String(value);
-                const displayText = fullText.length > 180 ? fullText.slice(0, 177) + '...' : fullText;
-                const isCaseSummary = /^(case[_\s-]?)?summary$/i.test(column);
+              <td class="ticket-value ticket-id-cell" title="<%= idValue %>"><%= idValue %></td>
+              <% if (detailColumns.length) { %>
+                <td class="ticket-expand-cell">
+                  <button
+                    class="ticket-expand-button"
+                    type="button"
+                    aria-label="Tampilkan detail tiket"
+                    aria-expanded="false"
+                    aria-controls="<%= detailId %>"
+                  >+</button>
+                </td>
+              <% } %>
+              <% visibleColumns.forEach(function (column) {
+                const fullText = ticketValue(ticket[column]);
+                const displayText = fullText.length > 70 ? fullText.slice(0, 67) + '...' : fullText;
               %>
-                <% if (isCaseSummary && fullText !== '—') { %>
-                  <td class="ticket-value ticket-summary-cell">
-                    <details class="ticket-summary">
-                      <summary>
-                        <span class="ticket-summary-preview"><%= displayText %></span>
-                        <span class="ticket-summary-toggle">
-                          <span class="ticket-summary-open-label">Baca ringkasan</span>
-                          <span class="ticket-summary-close-label">Tutup</span>
-                        </span>
-                      </summary>
-                      <div class="ticket-summary-content">
-                        <div class="ticket-summary-heading">Ringkasan lengkap</div>
-                        <div class="ticket-summary-text"><%= fullText %></div>
-                      </div>
-                    </details>
-                  </td>
-                <% } else { %>
-                  <td class="ticket-value" title="<%= fullText %>"><%= displayText %></td>
-                <% } %>
+                <td class="ticket-value" title="<%= fullText %>"><%= displayText %></td>
               <% }) %>
             </tr>
+            <% if (detailColumns.length) { %>
+              <tr class="ticket-details-row" id="<%= detailId %>" hidden>
+                <td colspan="<%= visibleColumns.length + 2 %>">
+                  <dl class="ticket-details-grid">
+                    <% detailColumns.forEach(function (column) { %>
+                      <div class="ticket-detail-item">
+                        <dt><%= ticketLabel(column) %></dt>
+                        <dd><%= ticketValue(ticket[column]) %></dd>
+                      </div>
+                    <% }) %>
+                  </dl>
+                </td>
+              </tr>
+            <% } %>
           <% }) %>
         </tbody>
       </table>
@@ -66,4 +91,20 @@
     <% } %>
   <% } %>
 </div>
+<% if (detailColumns.length && tickets.length) { %>
+  <script>
+    document.querySelectorAll('.ticket-expand-button').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const expanded = button.getAttribute('aria-expanded') === 'true';
+        const detailRow = document.getElementById(button.getAttribute('aria-controls'));
+        if (!detailRow) return;
+
+        detailRow.hidden = expanded;
+        button.setAttribute('aria-expanded', String(!expanded));
+        button.setAttribute('aria-label', expanded ? 'Tampilkan detail tiket' : 'Sembunyikan detail tiket');
+        button.textContent = expanded ? '+' : '−';
+      });
+    });
+  </script>
+<% } %>
 <%- include('partials/bottom') %>
