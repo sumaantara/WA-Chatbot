@@ -332,12 +332,22 @@ router.post("/tickets/:id/status", async (req, res, next) => {
     });
   }
 
+  let client;
   try {
-    const result = await query(
-      "UPDATE case_tickets SET status = $1 WHERE id = $2 RETURNING id",
-      [status, req.params.id]
+    if (!pool) throw new Error("DATABASE_URL belum dikonfigurasi.");
+    client = await pool.connect();
+    await client.query("BEGIN");
+
+    const { rows } = await client.query(
+      `SELECT id, ticket_code, contact_jid, assigned_consultant_jid, status
+       FROM case_tickets
+       WHERE id = $1
+       FOR UPDATE`,
+      [req.params.id]
     );
-    if (!result.rowCount) {
+    const ticket = rows[0];
+    if (!ticket) {
+      await client.query("ROLLBACK");
       if (wantsJson) return res.status(404).json({ ok: false, error: `Tiket #${req.params.id} tidak ditemukan.` });
       return res.status(404).render("error", {
         active: "tickets",
@@ -345,14 +355,106 @@ router.post("/tickets/:id/status", async (req, res, next) => {
         message: `Tiket #${req.params.id} tidak ditemukan.`,
       });
     }
+
+    if (status === "CLOSED") {
+      if (String(ticket.status).toUpperCase() !== "CLOSED") {
+        await client.query(
+          `UPDATE case_tickets
+           SET status = 'CLOSED',
+               closed_at = now(),
+               closed_by = $2,
+               resolution_note = COALESCE(resolution_note, 'Closed from dashboard'),
+               updated_at = now()
+           WHERE id = $1`,
+          [ticket.id, req.session.username || "dashboard"]
+        );
+        await client.query(
+          `UPDATE bot_contacts
+           SET conversation_mode = 'BOT',
+               active_ticket_id = NULL,
+               synced_at = now()
+           WHERE jid = $1
+             AND (active_ticket_id = $2 OR active_ticket_id IS NULL)`,
+          [ticket.contact_jid, ticket.id]
+        );
+        await client.query(
+          `INSERT INTO case_ticket_closure_notifications (ticket_id, ticket_code, contact_jid)
+           VALUES ($1, $2, $3)`,
+          [ticket.id, ticket.ticket_code, ticket.contact_jid]
+        );
+      }
+    } else {
+      const { rows: otherActiveTickets } = await client.query(
+        `SELECT ticket_code
+         FROM case_tickets
+         WHERE contact_jid = $1
+           AND id <> $2
+           AND status IN ('OPEN', 'ASSIGNED')
+         LIMIT 1
+         FOR UPDATE`,
+        [ticket.contact_jid, ticket.id]
+      );
+      if (otherActiveTickets.length) {
+        await client.query("ROLLBACK");
+        const error = "Klien ini sudah memiliki tiket aktif lain; tutup atau selesaikan tiket tersebut sebelum membuka kembali tiket ini.";
+        if (wantsJson) return res.status(409).json({ ok: false, error });
+        return res.status(409).render("error", {
+          active: "tickets",
+          title: "Tiket aktif lain ditemukan",
+          message: error,
+        });
+      }
+
+      await client.query(
+        `UPDATE case_tickets
+         SET status = 'OPEN',
+             closed_at = NULL,
+             closed_by = NULL,
+             resolution_note = NULL,
+             updated_at = now()
+         WHERE id = $1`,
+        [ticket.id]
+      );
+      await client.query(
+        `UPDATE case_ticket_closure_notifications
+         SET cancelled_at = now()
+         WHERE ticket_id = $1
+           AND sent_at IS NULL
+           AND cancelled_at IS NULL`,
+        [ticket.id]
+      );
+      await client.query(
+        `UPDATE bot_contacts
+         SET conversation_mode = $3,
+             active_ticket_id = $2,
+             synced_at = now()
+         WHERE jid = $1`,
+        [
+          ticket.contact_jid,
+          ticket.id,
+          ticket.assigned_consultant_jid ? "ASSIGNED_CONSULTANT" : "TICKET_OPEN",
+        ]
+      );
+    }
+
+    await client.query("COMMIT");
     if (wantsJson) return res.json({ ok: true, status });
     res.redirect("/tickets");
   } catch (err) {
+    if (client) {
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackErr) {
+        console.error("[dashboard] Gagal rollback perubahan status tiket:", rollbackErr);
+      }
+    }
     if (wantsJson) {
       console.error("[dashboard] Gagal memperbarui status tiket:", err);
       return res.status(500).json({ ok: false, error: "Gagal memperbarui status tiket. Silakan coba lagi." });
     }
     next(err);
+  } finally {
+    client?.release();
   }
 });
 

@@ -29,12 +29,30 @@ CREATE TABLE IF NOT EXISTS bot_contacts (
   lead_generated_at TIMESTAMPTZ,
   insightly_lead_id BIGINT,
   uploaded_document_types TEXT[] NOT NULL DEFAULT '{}',
+  conversation_mode TEXT NOT NULL DEFAULT 'BOT',
+  active_ticket_id BIGINT,
   synced_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_bot_contacts_first_seen ON bot_contacts (first_seen_at);
 CREATE INDEX IF NOT EXISTS idx_bot_contacts_qualified ON bot_contacts (qualified_at);
 CREATE INDEX IF NOT EXISTS idx_bot_contacts_email ON bot_contacts (lower(email));
 CREATE INDEX IF NOT EXISTS idx_bot_contacts_lead ON bot_contacts (insightly_lead_id);
+ALTER TABLE bot_contacts ADD COLUMN IF NOT EXISTS conversation_mode TEXT NOT NULL DEFAULT 'BOT';
+ALTER TABLE bot_contacts ADD COLUMN IF NOT EXISTS active_ticket_id BIGINT;
+
+-- Internal ticket actions are queued for the WhatsApp bot to deliver privately.
+CREATE TABLE IF NOT EXISTS case_ticket_closure_notifications (
+  id BIGSERIAL PRIMARY KEY,
+  ticket_id BIGINT NOT NULL,
+  ticket_code TEXT NOT NULL,
+  contact_jid TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  sent_at TIMESTAMPTZ,
+  cancelled_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_case_ticket_closure_notifications_pending
+  ON case_ticket_closure_notifications (id)
+  WHERE sent_at IS NULL AND cancelled_at IS NULL;
 
 -- ---------------------------------------------------------------------------
 -- 2. Booking konsultasi + status bayar.

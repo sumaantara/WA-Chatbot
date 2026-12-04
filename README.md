@@ -4,7 +4,7 @@ Dashboard internal konsultan ONEderland Consulting:
 
 - **Ringkasan**: funnel *Chat masuk → Qualified → Lead di CRM → Sudah bayar konsultasi* (pilih periode 7/30/90 hari/semua), grafik harian, kategori visa, konsultasi mendatang, summary terbaru.
 - **Leads**: lead dari bot WA (langsung dari Insightly, bertag `wachatbot`) + status booking/bayar/summary, filter per tahap.
-- **Tiket**: record tiket dibaca langsung dari tabel `case_tickets` di Supabase project **Chatbot**.
+- **Tiket**: record tiket dibaca langsung dari tabel `case_tickets` di Supabase project **Chatbot**. Menutup tiket dari halaman ini mengembalikan kontak ke mode bot dan mengantrekan satu pesan penutup untuk dikirim bot ke klien.
 - **Booking & Pembayaran**: booking Acuity (via Zapier) + pembayaran yang dicatat manual, bisa dihubungkan ke lead.
 - **Meeting Summary**: summary konsultasi dari **Granola** (via Zapier) masuk otomatis ke lead yang cocok; yang belum cocok masuk inbox "Belum terhubung".
 - **Integrasi**: status & petunjuk setup Zapier (Granola, Acuity) dan sinkron bot.
@@ -20,6 +20,10 @@ Dashboard internal konsultan ONEderland Consulting:
    - Zap **Granola → Dashboard** (meeting summary)
    - Zap **Acuity → Dashboard** (booking & status bayar)
    - **Bot WhatsApp → Dashboard** (pasang bot v14, isi `DASHBOARD_DATABASE_URL`, jalankan `npm run dashboard:sync`)
+
+### Penutupan tiket
+
+Case manager menutup tiket dari status di halaman **Tiket**. Dashboard memperbarui status menjadi `CLOSED`, mengembalikan `bot_contacts` ke mode `BOT`, lalu memasukkan pesan penutup ke antrean database. Bot mengirim pesan itu ke klien saat WhatsApp terhubung; perintah internal tidak dikirim ke chat klien. Pastikan `DATABASE_URL` dashboard dan `DASHBOARD_DATABASE_URL` bot menunjuk ke database Supabase Chatbot yang sama. Bot yang sedang offline akan mengirim pesan setelah tersambung kembali.
 
 ## Definisi angka funnel
 

@@ -100,7 +100,7 @@
                 const fullText = ticketValue(ticket[column]);
                 const displayText = fullText.length > 70 ? fullText.slice(0, 67) + '...' : fullText;
                   const isStatusColumn = column === statusColumn;
-                  const isOpen = isStatusColumn && String(ticket[column]).toUpperCase() === 'OPEN';
+                  const isOpen = isStatusColumn && ['OPEN', 'ASSIGNED'].includes(String(ticket[column]).toUpperCase());
               %>
                   <% if (isStatusColumn) { %>
                     <td class="ticket-status-cell">
@@ -254,15 +254,21 @@
         const statusInput = form.querySelector('input[name="status"]');
         const errorAlert = document.getElementById('ticket-status-error');
         const targetStatus = statusInput.value;
-        const previousStatus = button.classList.contains('is-open') ? 'OPEN' : 'CLOSED';
+        const previousStatus = form.closest('.ticket-row').dataset.status || 'CLOSED';
+        if (
+          targetStatus === 'CLOSED' &&
+          !window.confirm('Tutup tiket dan kirim satu pesan penutup kepada klien?')
+        ) {
+          return;
+        }
         const requestBody = new URLSearchParams(new FormData(form));
         const setStatus = function (status) {
-          const isOpen = status === 'OPEN';
+          const isOpen = ['OPEN', 'ASSIGNED'].includes(String(status).toUpperCase());
           button.classList.toggle('is-open', isOpen);
           button.classList.toggle('is-closed', !isOpen);
           button.setAttribute('aria-checked', String(isOpen));
           button.setAttribute('aria-label', 'Status ' + status + '; klik untuk mengubah');
-          button.querySelector('.ticket-status-label').textContent = status;
+          button.querySelector('.ticket-status-label').textContent = isOpen ? 'OPEN' : 'CLOSED';
           statusInput.value = isOpen ? 'CLOSED' : 'OPEN';
         };
 
