@@ -184,6 +184,7 @@ table.table { width: 100%; border-collapse: collapse; }
 .table tr:last-child td { border-bottom: 0; }
 .table tbody tr:hover { background: #fafbfd; }
 .table tr.clickable { cursor: pointer; }
+.table td.ticket-value { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .person { display: flex; align-items: center; gap: 11px; min-width: 0; }
 .person .name { font-weight: 600; color: var(--text); }
 .person .meta { color: var(--text-3); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }

@@ -4,6 +4,7 @@ Dashboard internal konsultan ONEderland Consulting:
 
 - **Ringkasan**: funnel *Chat masuk → Qualified → Lead di CRM → Sudah bayar konsultasi* (pilih periode 7/30/90 hari/semua), grafik harian, kategori visa, konsultasi mendatang, summary terbaru.
 - **Leads**: lead dari bot WA (langsung dari Insightly, bertag `wachatbot`) + status booking/bayar/summary, filter per tahap.
+- **Tiket**: record tiket dibaca langsung dari tabel `case_tickets` di Supabase project **Chatbot**.
 - **Booking & Pembayaran**: booking Acuity (via Zapier) + pembayaran yang dicatat manual, bisa dihubungkan ke lead.
 - **Meeting Summary**: summary konsultasi dari **Granola** (via Zapier) masuk otomatis ke lead yang cocok; yang belum cocok masuk inbox "Belum terhubung".
 - **Integrasi**: status & petunjuk setup Zapier (Granola, Acuity) dan sinkron bot.

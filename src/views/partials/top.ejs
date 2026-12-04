@@ -23,6 +23,7 @@
       <div class="nav-label">Menu</div>
       <a href="/" class="<%= active === 'overview' ? 'active' : '' %>"><%- icon('home') %> Ringkasan</a>
       <a href="/leads" class="<%= active === 'leads' ? 'active' : '' %>"><%- icon('users') %> Leads</a>
+      <a href="/tickets" class="<%= active === 'tickets' ? 'active' : '' %>"><%- icon('inbox') %> Tiket</a>
       <a href="/bookings" class="<%= active === 'bookings' ? 'active' : '' %>"><%- icon('card') %> Booking &amp; Pembayaran</a>
       <a href="/summaries" class="<%= active === 'summaries' ? 'active' : '' %>"><%- icon('file') %> Meeting Summary
         <% if (inboxCount) { %><span class="badge-count" title="Summary belum terhubung ke lead"><%= inboxCount %></span><% } %>

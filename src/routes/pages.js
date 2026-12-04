@@ -289,6 +289,42 @@ router.get("/bookings", async (req, res, next) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// Tiket dari tabel case_tickets (Supabase project Chatbot)
+// ---------------------------------------------------------------------------
+router.get("/tickets", async (req, res, next) => {
+  try {
+    const result = await query(
+      `SELECT * FROM case_tickets AS ticket
+       ORDER BY COALESCE(
+         to_jsonb(ticket)->>'created_at',
+         to_jsonb(ticket)->>'createdAt',
+         to_jsonb(ticket)->>'created_on',
+         to_jsonb(ticket)->>'created'
+       ) DESC NULLS LAST
+       LIMIT 300`
+    );
+    res.render("tickets", {
+      active: "tickets",
+      title: "Tiket",
+      tickets: result.rows,
+      columns: result.fields.map((field) => field.name),
+      tableError: null,
+    });
+  } catch (err) {
+    if (err.code === "42P01") {
+      return res.status(503).render("tickets", {
+        active: "tickets",
+        title: "Tiket",
+        tickets: [],
+        columns: [],
+        tableError: "Tabel case_tickets belum tersedia di schema public database Supabase Chatbot.",
+      });
+    }
+    next(err);
+  }
+});
+
 router.post("/bookings/:bid/link", async (req, res, next) => {
   try {
     const leadId = req.body.lead_id || null;
