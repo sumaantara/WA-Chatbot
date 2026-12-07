@@ -327,7 +327,6 @@ router.get("/tickets", async (req, res, next) => {
       .filter((column) =>
         column !== idColumn &&
         column !== statusColumn &&
-        !/^(ticket_code|contact_jid)$/i.test(column) &&
         !/^(created_at|updated_at|deleted_at|deleted_by|synced_at)$/i.test(column)
       );
     res.render("tickets", {

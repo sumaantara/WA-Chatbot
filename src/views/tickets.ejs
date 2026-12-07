@@ -295,12 +295,13 @@
           const escapedColumn = escapeTicketField(column);
           const value = escapeTicketField(ticket[column]);
           const textarea = typeof ticket[column] === 'string' && (ticket[column].length > 120 || /[\r\n]/.test(ticket[column]));
+          const isDisabled = /^(ticket_code|contact_jid)$/i.test(column);
           return '<label class="ticket-edit-field"><span>' +
             ticketFieldLabel(column) +
             '</span>' +
             (textarea
-              ? '<textarea name="' + escapedColumn + '" rows="5">' + value + '</textarea>'
-              : '<input name="' + escapedColumn + '" type="text" value="' + value + '">') +
+              ? '<textarea name="' + escapedColumn + '" rows="5"' + (isDisabled ? ' disabled' : '') + '>' + value + '</textarea>'
+              : '<input name="' + escapedColumn + '" type="text" value="' + value + '"' + (isDisabled ? ' disabled' : '') + '>') +
             '</label>';
         }).join('');
         if (typeof ticketEditDialog.showModal === 'function') {
