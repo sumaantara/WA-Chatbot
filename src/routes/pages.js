@@ -294,9 +294,19 @@ router.get("/bookings", async (req, res, next) => {
 // ---------------------------------------------------------------------------
 router.get("/tickets", async (req, res, next) => {
   try {
+    const deletedColumn = await query(
+      `SELECT 1
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND table_name = 'case_tickets'
+         AND lower(column_name) = 'deleted_at'
+       LIMIT 1`
+    );
+    const showDeleted = req.query.view === "deleted";
     const result = await query(
       `SELECT * FROM case_tickets AS ticket
-       ORDER BY id ASC
+       ${deletedColumn.rows.length ? (showDeleted ? "WHERE ticket.deleted_at IS NOT NULL" : "WHERE ticket.deleted_at IS NULL") : ""}
+       ORDER BY ${deletedColumn.rows.length && showDeleted ? "ticket.deleted_at DESC NULLS LAST," : ""} ticket.id ASC
        LIMIT 300`
     );
     const idColumn = result.fields.map((field) => field.name).find((column) => column.toLowerCase() === "id") || result.fields[0]?.name;
@@ -306,7 +316,7 @@ router.get("/tickets", async (req, res, next) => {
       .filter((column) =>
         column !== idColumn &&
         column !== statusColumn &&
-        !/^(created_at|updated_at|deleted_at|synced_at)$/i.test(column)
+        !/^(created_at|updated_at|deleted_at|deleted_by|synced_at)$/i.test(column)
       );
     res.render("tickets", {
       active: "tickets",
@@ -314,6 +324,7 @@ router.get("/tickets", async (req, res, next) => {
       tickets: result.rows,
       columns: result.fields.map((field) => field.name),
       editableColumns,
+      showDeleted,
       tableError: null,
     });
   } catch (err) {
@@ -496,6 +507,7 @@ router.post("/tickets/:id/edit", async (req, res, next) => {
       "created_at",
       "updated_at",
       "deleted_at",
+      "deleted_by",
       "synced_at",
     ].filter(Boolean));
     const columnMap = new Map(
@@ -518,7 +530,7 @@ router.post("/tickets/:id/edit", async (req, res, next) => {
         if (!/^-?\d+$/.test(normalized)) {
           throw new Error(`Nilai kolom ${columnName} harus berupa angka bulat.`);
         }
-        normalized = Number(normalized);
+        normalized = String(normalized);
       } else if (normalized !== null && (column.data_type === "numeric" || column.data_type === "real" || column.data_type === "double precision")) {
         if (!Number.isFinite(Number(normalized))) {
           throw new Error(`Nilai kolom ${columnName} harus berupa angka.`);
@@ -548,6 +560,8 @@ router.post("/tickets/:id/edit", async (req, res, next) => {
     }
 
     params.push(req.params.id);
+    const updatedAtColumn = columnsResult.rows.some((column) => column.column_name === "updated_at");
+    if (updatedAtColumn) assignments.push("updated_at = now()");
     const result = await query(
       `UPDATE case_tickets
        SET ${assignments.join(", ")}
@@ -567,6 +581,7 @@ router.post("/tickets/:id/edit", async (req, res, next) => {
     res.redirect("/tickets");
   } catch (err) {
     if (wantsJson) {
+      console.error("[dashboard] Gagal memperbarui tiket:", err);
       return res.status(err.message?.includes("harus") || err.message?.includes("array") ? 400 : 500)
         .json({ ok: false, error: err.message || "Gagal memperbarui tiket." });
     }
@@ -574,24 +589,89 @@ router.post("/tickets/:id/edit", async (req, res, next) => {
   }
 });
 
-router.post("/tickets/:id/delete", async (req, res, next) => {
+router.post("/tickets/:id/restore", async (req, res, next) => {
   const wantsJson = (req.get("accept") || "").includes("application/json");
   try {
-    const idResult = await query(
-      `SELECT column_name
-       FROM information_schema.columns
-       WHERE table_schema = 'public'
-         AND table_name = 'case_tickets'
-         AND lower(column_name) = 'id'
-       LIMIT 1`
-    );
-    const idColumn = idResult.rows[0]?.column_name || "id";
     const result = await query(
-      `DELETE FROM case_tickets
-       WHERE ${quotePostgresIdentifier(idColumn)} = $1
-       RETURNING ${quotePostgresIdentifier(idColumn)} AS id`,
+      `UPDATE case_tickets
+       SET deleted_at = NULL,
+           deleted_by = NULL,
+           updated_at = now()
+       WHERE id = $1
+         AND deleted_at IS NOT NULL
+       RETURNING id`,
       [req.params.id]
     );
+    if (!result.rowCount) {
+      if (wantsJson) return res.status(404).json({ ok: false, error: `Tiket #${req.params.id} tidak ditemukan dalam riwayat hapus.` });
+      return res.status(404).render("error", {
+        active: "tickets",
+        title: "Tiket tidak ditemukan",
+        message: `Tiket #${req.params.id} tidak ditemukan dalam riwayat hapus.`,
+      });
+    }
+    if (wantsJson) return res.json({ ok: true, id: result.rows[0].id });
+    res.redirect("/tickets?view=deleted");
+  } catch (err) {
+    if (wantsJson) {
+      console.error("[dashboard] Gagal memulihkan tiket:", err);
+      return res.status(500).json({ ok: false, error: "Gagal memulihkan tiket. Silakan coba lagi." });
+    }
+    next(err);
+  }
+});
+
+router.post("/tickets/:id/delete", async (req, res, next) => {
+  const wantsJson = (req.get("accept") || "").includes("application/json");
+  let client;
+  try {
+    if (!pool) throw new Error("DATABASE_URL belum dikonfigurasi.");
+    client = await pool.connect();
+    await client.query("BEGIN");
+
+    const { rows: ticketRows } = await client.query(
+      `SELECT id, contact_jid
+       FROM case_tickets
+       WHERE id = $1
+       FOR UPDATE`,
+      [req.params.id]
+    );
+    const ticket = ticketRows[0];
+    if (!ticket) {
+      await client.query("ROLLBACK");
+      if (wantsJson) return res.status(404).json({ ok: false, error: `Tiket #${req.params.id} tidak ditemukan.` });
+      return res.status(404).render("error", {
+       active: "tickets",
+       title: "Tiket tidak ditemukan",
+       message: `Tiket #${req.params.id} tidak ditemukan.`,
+      });
+    }
+
+    await client.query(
+      `UPDATE bot_contacts
+       SET active_ticket_id = NULL,
+          synced_at = now()
+       WHERE jid = $1
+        AND active_ticket_id = $2`,
+      [ticket.contact_jid, ticket.id]
+    );
+    await client.query(
+      `DELETE FROM case_ticket_closure_notifications
+       WHERE ticket_id = $1`,
+      [ticket.id]
+    );
+    const result = await client.query(
+      `UPDATE case_tickets
+       SET deleted_at = now(),
+           deleted_by = $2,
+           updated_at = now()
+       WHERE id = $1
+         AND deleted_at IS NULL
+       RETURNING id`,
+      [ticket.id, req.session.username || "dashboard"]
+    );
+    await client.query("COMMIT");
+
     if (!result.rowCount) {
       if (wantsJson) return res.status(404).json({ ok: false, error: `Tiket #${req.params.id} tidak ditemukan.` });
       return res.status(404).render("error", {
@@ -603,11 +683,20 @@ router.post("/tickets/:id/delete", async (req, res, next) => {
     if (wantsJson) return res.json({ ok: true, id: result.rows[0].id });
     res.redirect("/tickets");
   } catch (err) {
+    if (client) {
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackErr) {
+        console.error("[dashboard] Gagal rollback penghapusan tiket:", rollbackErr);
+      }
+    }
     if (wantsJson) {
       console.error("[dashboard] Gagal menghapus tiket:", err);
       return res.status(500).json({ ok: false, error: "Gagal menghapus tiket. Silakan coba lagi." });
     }
     next(err);
+  } finally {
+    client?.release();
   }
 });
 

@@ -54,6 +54,19 @@ CREATE INDEX IF NOT EXISTS idx_case_ticket_closure_notifications_pending
   ON case_ticket_closure_notifications (id)
   WHERE sent_at IS NULL AND cancelled_at IS NULL;
 
+-- Soft delete untuk tiket case_tickets. Migrasi ini dijalankan otomatis saat
+-- dashboard menyala dan aman dijalankan berulang.
+DO $$
+BEGIN
+  IF to_regclass('public.case_tickets') IS NOT NULL THEN
+    ALTER TABLE case_tickets ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+    ALTER TABLE case_tickets ADD COLUMN IF NOT EXISTS deleted_by TEXT;
+    CREATE INDEX IF NOT EXISTS idx_case_tickets_deleted_at
+      ON case_tickets (deleted_at)
+      WHERE deleted_at IS NOT NULL;
+  END IF;
+END $$;
+
 -- ---------------------------------------------------------------------------
 -- 2. Booking konsultasi + status bayar.
 --    source = 'acuity' : dikirim Zapier (trigger Acuity "New Appointment" /

@@ -4,6 +4,10 @@
     <h1>Tiket</h1>
     <p>Data tiket dari tabel <span class="mono">case_tickets</span> di database Supabase Chatbot.</p>
   </div>
+  <div class="tabs">
+    <a class="<%= showDeleted ? '' : 'on' %>" href="/tickets">Aktif</a>
+    <a class="<%= showDeleted ? 'on' : '' %>" href="/tickets?view=deleted">Riwayat hapus</a>
+  </div>
 </div>
 
 <%
@@ -105,20 +109,27 @@
               %>
                   <% if (isStatusColumn) { %>
                     <td class="ticket-status-cell">
-                      <form class="ticket-status-form" method="post" action="/tickets/<%= encodeURIComponent(String(ticket[idColumn])) %>/status">
-                        <input type="hidden" name="status" value="<%= isOpen ? 'CLOSED' : 'OPEN' %>">
-                        <button
-                          class="ticket-status-switch <%= isOpen ? 'is-open' : 'is-closed' %>"
-                          type="submit"
-                          role="switch"
-                          aria-checked="<%= isOpen %>"
-                          aria-label="Status <%= isOpen ? 'OPEN' : 'CLOSED' %>; klik untuk mengubah"
-                          title="Klik untuk mengubah status"
-                        >
+                      <% if (showDeleted) { %>
+                        <span class="ticket-status-switch <%= isOpen ? 'is-open' : 'is-closed' %>" aria-label="Status <%= isOpen ? 'OPEN' : 'CLOSED' %>">
                           <span class="ticket-status-knob" aria-hidden="true"></span>
                           <span class="ticket-status-label"><%= isOpen ? 'OPEN' : 'CLOSED' %></span>
-                        </button>
-                      </form>
+                        </span>
+                      <% } else { %>
+                        <form class="ticket-status-form" method="post" action="/tickets/<%= encodeURIComponent(String(ticket[idColumn])) %>/status">
+                          <input type="hidden" name="status" value="<%= isOpen ? 'CLOSED' : 'OPEN' %>">
+                          <button
+                            class="ticket-status-switch <%= isOpen ? 'is-open' : 'is-closed' %>"
+                            type="submit"
+                            role="switch"
+                            aria-checked="<%= isOpen %>"
+                            aria-label="Status <%= isOpen ? 'OPEN' : 'CLOSED' %>; klik untuk mengubah"
+                            title="Klik untuk mengubah status"
+                          >
+                            <span class="ticket-status-knob" aria-hidden="true"></span>
+                            <span class="ticket-status-label"><%= isOpen ? 'OPEN' : 'CLOSED' %></span>
+                          </button>
+                        </form>
+                      <% } %>
                     </td>
                   <% } else { %>
                     <td class="ticket-value" title="<%= fullText %>">
@@ -132,18 +143,26 @@
               <% }) %>
               <td class="ticket-actions-cell">
                 <div class="ticket-row-actions">
-                  <% if (editableColumns.length) { %>
+                  <% if (showDeleted) { %>
+                    <button
+                      class="btn btn-success btn-sm ticket-restore-button"
+                      type="button"
+                      data-ticket-id="<%= String(ticket[idColumn]) %>"
+                    >Pulihkan</button>
+                  <% } else if (editableColumns.length) { %>
                     <button
                       class="btn btn-ghost btn-sm ticket-edit-button"
                       type="button"
                       data-ticket-id="<%= String(ticket[idColumn]) %>"
                     >Edit</button>
                   <% } %>
-                  <button
-                    class="btn btn-danger btn-sm ticket-delete-button"
-                    type="button"
-                    data-ticket-id="<%= String(ticket[idColumn]) %>"
-                  >Hapus</button>
+                  <% if (!showDeleted) { %>
+                    <button
+                      class="btn btn-danger btn-sm ticket-delete-button"
+                      type="button"
+                      data-ticket-id="<%= String(ticket[idColumn]) %>"
+                    >Hapus</button>
+                  <% } %>
                 </div>
               </td>
             </tr>
@@ -224,6 +243,17 @@
       ticketActionError.hidden = false;
     }
 
+    async function readTicketJsonResponse(response) {
+      const contentType = response.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        return response.json();
+      }
+      const text = await response.text();
+      throw new Error(text.includes('Tidak dapat')
+        ? text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200)
+        : 'Permintaan gagal. Silakan coba lagi.');
+    }
+
     document.querySelectorAll('.ticket-edit-button').forEach(function (button) {
       button.addEventListener('click', function () {
         const ticketId = button.dataset.ticketId;
@@ -272,7 +302,7 @@
           },
           body: new URLSearchParams(new FormData(ticketEditForm))
         });
-        const result = await response.json();
+        const result = await readTicketJsonResponse(response);
         if (!response.ok || !result.ok) throw new Error(result.error || 'Gagal memperbarui tiket.');
         window.location.href = '/tickets';
       } catch (error) {
@@ -282,10 +312,31 @@
       }
     });
 
+    document.querySelectorAll('.ticket-restore-button').forEach(function (button) {
+      button.addEventListener('click', async function () {
+        const ticketId = button.dataset.ticketId;
+        if (!window.confirm('Pulihkan tiket #' + ticketId + '?')) return;
+        button.disabled = true;
+        ticketActionError.hidden = true;
+        try {
+          const response = await fetch('/tickets/' + encodeURIComponent(ticketId) + '/restore', {
+            method: 'POST',
+            headers: { 'Accept': 'application/json' }
+          });
+          const result = await readTicketJsonResponse(response);
+          if (!response.ok || !result.ok) throw new Error(result.error || 'Gagal memulihkan tiket.');
+          window.location.href = '/tickets?view=deleted';
+        } catch (error) {
+          showTicketActionError(error.message || 'Gagal memulihkan tiket.');
+          button.disabled = false;
+        }
+      });
+    });
+
     document.querySelectorAll('.ticket-delete-button').forEach(function (button) {
       button.addEventListener('click', async function () {
         const ticketId = button.dataset.ticketId;
-        if (!window.confirm('Hapus tiket #' + ticketId + '? Tindakan ini tidak dapat dibatalkan.')) return;
+        if (!window.confirm('Pindahkan tiket #' + ticketId + ' ke riwayat hapus? Tiket masih dapat dipulihkan.')) return;
         button.disabled = true;
         ticketActionError.hidden = true;
         try {
@@ -293,7 +344,7 @@
             method: 'POST',
             headers: { 'Accept': 'application/json' }
           });
-          const result = await response.json();
+          const result = await readTicketJsonResponse(response);
           if (!response.ok || !result.ok) throw new Error(result.error || 'Gagal menghapus tiket.');
           window.location.href = '/tickets';
         } catch (error) {
