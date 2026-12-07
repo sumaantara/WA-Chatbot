@@ -81,8 +81,67 @@ CREATE INDEX IF NOT EXISTS idx_case_ticket_closure_notifications_pending
   ON case_ticket_closure_notifications (id)
   WHERE sent_at IS NULL AND cancelled_at IS NULL;
 
--- Soft delete untuk tiket case_tickets. Migrasi ini dijalankan otomatis saat
--- dashboard menyala dan aman dijalankan berulang.
+-- Klasifikasi kategori dan soft delete untuk case_tickets.
+CREATE OR REPLACE FUNCTION public.classify_case_ticket_category(
+  p_visa_category TEXT,
+  p_complexity_reason TEXT,
+  p_case_summary TEXT
+)
+RETURNS TEXT
+LANGUAGE SQL
+IMMUTABLE
+AS $$
+WITH normalized AS (
+    SELECT
+      regexp_replace(lower(btrim(coalesce(p_visa_category, ''))), '[^a-z0-9]+', ' ', 'g') AS visa_category,
+    regexp_replace(
+      lower(coalesce(p_complexity_reason, '') || ' ' || coalesce(p_case_summary, '')),
+      '[^a-z0-9]+',
+      ' ',
+      'g'
+    ) AS case_text
+),
+signals AS (
+  SELECT
+    visa_category IN ('partner family', 'family', 'family visa', 'partner', 'spouse', 'parent') AS family_visa,
+    visa_category IN (
+      'employer sponsored', 'working holiday', 'skilled migration',
+      'working visa', 'work visa', 'working', 'work', 'employment'
+    ) AS working_visa,
+    visa_category IN (
+      'student', 'visitor tourist', 'citizenship',
+      'refusal cancellation overstay', 'business talent', 'tribunal ministerial'
+    ) AS other_known_visa,
+    case_text ~ '\m(family|partner|spouse|parent)\M' AS family_text,
+    case_text ~ '\m(work|working|employer|employment|skilled)\M' AS working_text
+  FROM normalized
+  )
+  SELECT CASE
+  WHEN family_visa THEN 'family_visa'
+  WHEN working_visa THEN 'working_visa'
+  WHEN other_known_visa THEN NULL
+  WHEN family_text AND NOT working_text THEN 'family_visa'
+  WHEN working_text AND NOT family_text THEN 'working_visa'
+    ELSE NULL
+  END
+FROM signals;
+$$;
+
+CREATE OR REPLACE FUNCTION public.set_case_ticket_category_from_details()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  NEW.case_manager_category := public.classify_case_ticket_category(
+    NEW.visa_category,
+    NEW.complexity_reason,
+    NEW.case_summary
+  );
+  RETURN NEW;
+END;
+$$;
+
+-- Migrasi ini dijalankan otomatis saat dashboard menyala dan aman dijalankan berulang.
 DO $$
 BEGIN
   IF to_regclass('public.case_tickets') IS NOT NULL THEN
@@ -94,6 +153,36 @@ BEGIN
     CREATE INDEX IF NOT EXISTS idx_case_tickets_deleted_at
       ON case_tickets (deleted_at)
       WHERE deleted_at IS NOT NULL;
+
+    IF (
+      SELECT count(*)
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'case_tickets'
+        AND column_name IN ('visa_category', 'complexity_reason', 'case_summary')
+    ) = 3 THEN
+      EXECUTE 'DROP TRIGGER IF EXISTS case_tickets_category_before_insert ON public.case_tickets';
+      EXECUTE 'DROP TRIGGER IF EXISTS case_tickets_category_before_update ON public.case_tickets';
+      EXECUTE 'CREATE TRIGGER case_tickets_category_before_insert
+        BEFORE INSERT ON public.case_tickets
+        FOR EACH ROW EXECUTE FUNCTION public.set_case_ticket_category_from_details()';
+      EXECUTE 'CREATE TRIGGER case_tickets_category_before_update
+        BEFORE UPDATE OF visa_category, complexity_reason, case_summary ON public.case_tickets
+        FOR EACH ROW EXECUTE FUNCTION public.set_case_ticket_category_from_details()';
+
+      WITH classified AS (
+        SELECT
+          id,
+          public.classify_case_ticket_category(visa_category, complexity_reason, case_summary) AS category
+        FROM public.case_tickets
+      )
+      UPDATE public.case_tickets AS ticket
+      SET case_manager_category = classified.category
+      FROM classified
+      WHERE ticket.id = classified.id
+        AND ticket.case_manager_category IS NULL
+        AND classified.category IS NOT NULL;
+    END IF;
   END IF;
 END $$;
 
