@@ -53,7 +53,31 @@
     </div>
     <div class="field">
       <label for="new-user-password">Password awal</label>
-      <input id="new-user-password" name="password" type="password" minlength="12" autocomplete="new-password" required>
+      <div class="user-password-input-wrap">
+        <input id="new-user-password" name="password" type="password" minlength="12" autocomplete="new-password" required>
+        <button
+          class="user-password-toggle"
+          type="button"
+          id="new-user-password-toggle"
+          aria-label="Tampilkan password"
+          aria-controls="new-user-password"
+          aria-pressed="false"
+        >
+          <svg
+            id="new-user-password-eye-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+        </button>
+      </div>
       <div class="small muted">Minimal 12 karakter. User dapat menggunakannya untuk login; Super Admin dapat meresetnya kapan saja.</div>
     </div>
     <fieldset class="user-permission-fieldset">
@@ -127,5 +151,36 @@
     <% }) %>
   </div>
 <% } %>
+
+<script>
+  (() => {
+    const password = document.getElementById('new-user-password');
+    const toggle = document.getElementById('new-user-password-toggle');
+    const eyeIcon = document.getElementById('new-user-password-eye-icon');
+
+    toggle.addEventListener('click', () => {
+      const showPassword = password.type === 'password';
+
+      password.type = showPassword ? 'text' : 'password';
+      toggle.setAttribute(
+        'aria-label',
+        showPassword ? 'Sembunyikan password' : 'Tampilkan password'
+      );
+      toggle.setAttribute('aria-pressed', String(showPassword));
+
+      eyeIcon.innerHTML = showPassword
+        ? `
+          <path d="M3 3l18 18"></path>
+          <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"></path>
+          <path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a16 16 0 0 1-3 3.8"></path>
+          <path d="M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7a10.8 10.8 0 0 0 4-.8"></path>
+        `
+        : `
+          <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path>
+          <circle cx="12" cy="12" r="3"></circle>
+        `;
+    });
+  })();
+</script>
 
 <%- include('partials/bottom') %>
