@@ -299,11 +299,21 @@ router.get("/tickets", async (req, res, next) => {
        ORDER BY id ASC
        LIMIT 300`
     );
+    const idColumn = result.fields.map((field) => field.name).find((column) => column.toLowerCase() === "id") || result.fields[0]?.name;
+    const statusColumn = result.fields.map((field) => field.name).find((column) => /^status$/i.test(column));
+    const editableColumns = result.fields
+      .map((field) => field.name)
+      .filter((column) =>
+        column !== idColumn &&
+        column !== statusColumn &&
+        !/^(created_at|updated_at|deleted_at|synced_at)$/i.test(column)
+      );
     res.render("tickets", {
       active: "tickets",
       title: "Tiket",
       tickets: result.rows,
       columns: result.fields.map((field) => field.name),
+      editableColumns,
       tableError: null,
     });
   } catch (err) {
@@ -455,6 +465,149 @@ router.post("/tickets/:id/status", async (req, res, next) => {
     next(err);
   } finally {
     client?.release();
+  }
+});
+
+function quotePostgresIdentifier(identifier) {
+  return `"${String(identifier).replace(/"/g, '""')}"`;
+}
+
+router.post("/tickets/:id/edit", async (req, res, next) => {
+  const wantsJson = (req.get("accept") || "").includes("application/json");
+  try {
+    const idColumn = (await query(
+      `SELECT column_name
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND table_name = 'case_tickets'
+         AND lower(column_name) = 'id'
+       LIMIT 1`
+    )).rows[0]?.column_name || "id";
+    const columnsResult = await query(
+      `SELECT column_name, data_type, is_nullable
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND table_name = 'case_tickets'
+       ORDER BY ordinal_position`
+    );
+    const protectedColumns = new Set([
+      idColumn,
+      columnsResult.rows.find((column) => /^status$/i.test(column.column_name))?.column_name,
+      "created_at",
+      "updated_at",
+      "deleted_at",
+      "synced_at",
+    ].filter(Boolean));
+    const columnMap = new Map(
+      columnsResult.rows
+        .filter((column) => !protectedColumns.has(column.column_name))
+        .map((column) => [column.column_name, column])
+    );
+
+    const assignments = [];
+    const params = [];
+    for (const [columnName, value] of Object.entries(req.body)) {
+      if (!columnMap.has(columnName)) continue;
+      const column = columnMap.get(columnName);
+      let normalized = value == null ? null : String(value).trim();
+      if (normalized === "") normalized = null;
+
+      if (normalized !== null && column.data_type === "boolean") {
+        normalized = ["true", "1", "yes", "on"].includes(normalized.toLowerCase());
+      } else if (normalized !== null && (column.data_type === "integer" || column.data_type === "bigint")) {
+        if (!/^-?\d+$/.test(normalized)) {
+          throw new Error(`Nilai kolom ${columnName} harus berupa angka bulat.`);
+        }
+        normalized = Number(normalized);
+      } else if (normalized !== null && (column.data_type === "numeric" || column.data_type === "real" || column.data_type === "double precision")) {
+        if (!Number.isFinite(Number(normalized))) {
+          throw new Error(`Nilai kolom ${columnName} harus berupa angka.`);
+        }
+        normalized = Number(normalized);
+      } else if (normalized !== null && (column.data_type === "json" || column.data_type === "jsonb")) {
+        try {
+          normalized = JSON.parse(normalized);
+        } catch {
+          throw new Error(`Nilai kolom ${columnName} harus berupa JSON yang valid.`);
+        }
+      } else if (column.data_type === "ARRAY") {
+        throw new Error(`Kolom ${columnName} bertipe array dan belum dapat diedit dari dashboard.`);
+      }
+
+      assignments.push(`${quotePostgresIdentifier(columnName)} = $${params.length + 1}`);
+      params.push(normalized);
+    }
+
+    if (!assignments.length) {
+      if (wantsJson) return res.status(400).json({ ok: false, error: "Tidak ada kolom tiket yang dapat diperbarui." });
+      return res.status(400).render("error", {
+        active: "tickets",
+        title: "Perubahan tidak valid",
+        message: "Tidak ada kolom tiket yang dapat diperbarui.",
+      });
+    }
+
+    params.push(req.params.id);
+    const result = await query(
+      `UPDATE case_tickets
+       SET ${assignments.join(", ")}
+       WHERE ${quotePostgresIdentifier(idColumn)} = $${params.length}
+       RETURNING ${quotePostgresIdentifier(idColumn)} AS id`,
+      params
+    );
+    if (!result.rowCount) {
+      if (wantsJson) return res.status(404).json({ ok: false, error: `Tiket #${req.params.id} tidak ditemukan.` });
+      return res.status(404).render("error", {
+        active: "tickets",
+        title: "Tiket tidak ditemukan",
+        message: `Tiket #${req.params.id} tidak ditemukan.`,
+      });
+    }
+    if (wantsJson) return res.json({ ok: true, id: result.rows[0].id });
+    res.redirect("/tickets");
+  } catch (err) {
+    if (wantsJson) {
+      return res.status(err.message?.includes("harus") || err.message?.includes("array") ? 400 : 500)
+        .json({ ok: false, error: err.message || "Gagal memperbarui tiket." });
+    }
+    next(err);
+  }
+});
+
+router.post("/tickets/:id/delete", async (req, res, next) => {
+  const wantsJson = (req.get("accept") || "").includes("application/json");
+  try {
+    const idResult = await query(
+      `SELECT column_name
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND table_name = 'case_tickets'
+         AND lower(column_name) = 'id'
+       LIMIT 1`
+    );
+    const idColumn = idResult.rows[0]?.column_name || "id";
+    const result = await query(
+      `DELETE FROM case_tickets
+       WHERE ${quotePostgresIdentifier(idColumn)} = $1
+       RETURNING ${quotePostgresIdentifier(idColumn)} AS id`,
+      [req.params.id]
+    );
+    if (!result.rowCount) {
+      if (wantsJson) return res.status(404).json({ ok: false, error: `Tiket #${req.params.id} tidak ditemukan.` });
+      return res.status(404).render("error", {
+        active: "tickets",
+        title: "Tiket tidak ditemukan",
+        message: `Tiket #${req.params.id} tidak ditemukan.`,
+      });
+    }
+    if (wantsJson) return res.json({ ok: true, id: result.rows[0].id });
+    res.redirect("/tickets");
+  } catch (err) {
+    if (wantsJson) {
+      console.error("[dashboard] Gagal menghapus tiket:", err);
+      return res.status(500).json({ ok: false, error: "Gagal menghapus tiket. Silakan coba lagi." });
+    }
+    next(err);
   }
 });
 

@@ -72,6 +72,7 @@
             <% visibleColumns.forEach(function (column) { %>
               <th><%= ticketLabel(column) %></th>
             <% }) %>
+            <th class="ticket-actions-column"><span class="sr-only">Aksi</span></th>
           </tr>
         </thead>
         <tbody>
@@ -129,10 +130,26 @@
                     </td>
                   <% } %>
               <% }) %>
+              <td class="ticket-actions-cell">
+                <div class="ticket-row-actions">
+                  <% if (editableColumns.length) { %>
+                    <button
+                      class="btn btn-ghost btn-sm ticket-edit-button"
+                      type="button"
+                      data-ticket-id="<%= String(ticket[idColumn]) %>"
+                    >Edit</button>
+                  <% } %>
+                  <button
+                    class="btn btn-danger btn-sm ticket-delete-button"
+                    type="button"
+                    data-ticket-id="<%= String(ticket[idColumn]) %>"
+                  >Hapus</button>
+                </div>
+              </td>
             </tr>
             <% if (detailColumns.length) { %>
               <tr class="ticket-details-row" id="<%= detailId %>" hidden>
-                <td colspan="<%= visibleColumns.length + 2 %>">
+                <td colspan="<%= visibleColumns.length + 3 %>">
                   <dl class="ticket-details-grid">
                     <% detailColumns.forEach(function (column) { %>
                       <div class="ticket-detail-item">
@@ -162,8 +179,130 @@
     <% } %>
   <% } %>
 </div>
+
+<dialog class="ticket-edit-dialog" id="ticket-edit-dialog">
+  <form method="dialog" class="ticket-edit-dialog-head">
+    <div>
+      <h2>Edit tiket</h2>
+      <p class="muted small" id="ticket-edit-subtitle"></p>
+    </div>
+    <button class="ticket-dialog-close" type="submit" aria-label="Tutup" title="Tutup">×</button>
+  </form>
+  <form id="ticket-edit-form" class="ticket-edit-form">
+    <div class="ticket-edit-fields" id="ticket-edit-fields"></div>
+    <div class="ticket-edit-dialog-actions">
+      <button class="btn btn-ghost" type="button" id="ticket-edit-cancel">Batal</button>
+      <button class="btn btn-primary" type="submit">Simpan perubahan</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="alert alert-error ticket-status-alert" id="ticket-action-error" role="alert" hidden>
+  <%- icon('alert') %><div></div>
+</div>
+
 <% if (tickets.length) { %>
   <script>
+    const ticketData = <%- JSON.stringify(tickets).replace(/</g, '\\u003c') %>;
+    const ticketEditableColumns = <%- JSON.stringify(editableColumns) %>;
+    const ticketIdColumn = <%= JSON.stringify(idColumn) %>;
+    const ticketEditDialog = document.getElementById('ticket-edit-dialog');
+    const ticketEditForm = document.getElementById('ticket-edit-form');
+    const ticketEditFields = document.getElementById('ticket-edit-fields');
+    const ticketEditSubtitle = document.getElementById('ticket-edit-subtitle');
+    const ticketActionError = document.getElementById('ticket-action-error');
+    let editingTicketId = null;
+
+    function ticketFieldLabel(column) {
+      return column.replace(/_/g, ' ').replace(/\b\w/g, function (letter) {
+        return letter.toUpperCase();
+      });
+    }
+
+    function showTicketActionError(message) {
+      ticketActionError.querySelector('div').textContent = message;
+      ticketActionError.hidden = false;
+    }
+
+    document.querySelectorAll('.ticket-edit-button').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const ticketId = button.dataset.ticketId;
+        const ticket = ticketData.find(function (item) {
+          return String(item[ticketIdColumn]) === String(ticketId);
+        });
+        if (!ticket) {
+          showTicketActionError('Data tiket tidak ditemukan.');
+          return;
+        }
+
+        editingTicketId = ticketId;
+        ticketEditSubtitle.textContent = 'Tiket #' + ticketId;
+        ticketEditFields.innerHTML = ticketEditableColumns.map(function (column) {
+          const value = ticket[column] == null ? '' : String(ticket[column]).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const textarea = typeof ticket[column] === 'string' && (ticket[column].length > 120 || /[\r\n]/.test(ticket[column]));
+          return '<label class="ticket-edit-field"><span>' +
+            ticketFieldLabel(column) +
+            '</span>' +
+            (textarea
+              ? '<textarea name="' + column + '" rows="5">' + value + '</textarea>'
+              : '<input name="' + column + '" type="text" value="' + value + '">') +
+            '</label>';
+        }).join('');
+        ticketEditDialog.showModal();
+      });
+    });
+
+    document.getElementById('ticket-edit-cancel').addEventListener('click', function () {
+      ticketEditDialog.close();
+    });
+
+    ticketEditForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      if (!editingTicketId) return;
+      const submitButton = ticketEditForm.querySelector('button[type="submit"]');
+      submitButton.disabled = true;
+      ticketActionError.hidden = true;
+
+      try {
+        const response = await fetch('/tickets/' + encodeURIComponent(editingTicketId) + '/edit', {
+          method: 'POST',
+          headers: {
+            'Accept': 'application/json',
+            'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'
+          },
+          body: new URLSearchParams(new FormData(ticketEditForm))
+        });
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.error || 'Gagal memperbarui tiket.');
+        window.location.href = '/tickets';
+      } catch (error) {
+        showTicketActionError(error.message || 'Gagal memperbarui tiket.');
+      } finally {
+        submitButton.disabled = false;
+      }
+    });
+
+    document.querySelectorAll('.ticket-delete-button').forEach(function (button) {
+      button.addEventListener('click', async function () {
+        const ticketId = button.dataset.ticketId;
+        if (!window.confirm('Hapus tiket #' + ticketId + '? Tindakan ini tidak dapat dibatalkan.')) return;
+        button.disabled = true;
+        ticketActionError.hidden = true;
+        try {
+          const response = await fetch('/tickets/' + encodeURIComponent(ticketId) + '/delete', {
+            method: 'POST',
+            headers: { 'Accept': 'application/json' }
+          });
+          const result = await response.json();
+          if (!response.ok || !result.ok) throw new Error(result.error || 'Gagal menghapus tiket.');
+          window.location.href = '/tickets';
+        } catch (error) {
+          showTicketActionError(error.message || 'Gagal menghapus tiket.');
+          button.disabled = false;
+        }
+      });
+    });
+
     document.querySelectorAll('.ticket-expand-button').forEach(function (button) {
       button.addEventListener('click', function () {
         const expanded = button.getAttribute('aria-expanded') === 'true';
