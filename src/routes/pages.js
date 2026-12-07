@@ -294,6 +294,17 @@ router.get("/bookings", async (req, res, next) => {
 // ---------------------------------------------------------------------------
 router.get("/tickets", async (req, res, next) => {
   try {
+    if (!pool) {
+      return res.status(503).render("tickets", {
+        active: "tickets",
+        title: "Tiket",
+        tickets: [],
+        columns: [],
+        editableColumns: [],
+        showDeleted: req.query.view === "deleted",
+        tableError: "DATABASE_URL belum dikonfigurasi. Isi koneksi Supabase di file .env, lalu jalankan npm run db:migrate.",
+      });
+    }
     const deletedColumn = await query(
       `SELECT 1
        FROM information_schema.columns
@@ -356,6 +367,23 @@ router.post("/tickets/:id/status", async (req, res, next) => {
   let client;
   try {
     if (!pool) throw new Error("DATABASE_URL belum dikonfigurasi.");
+    const softDeleteColumns = await query(
+      `SELECT column_name
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND table_name = 'case_tickets'
+         AND column_name IN ('deleted_at', 'deleted_by')`
+    );
+    const softDeleteNames = new Set(softDeleteColumns.rows.map((column) => column.column_name));
+    if (!softDeleteNames.has("deleted_at") || !softDeleteNames.has("deleted_by")) {
+      const error = "Kolom deleted_at/deleted_by belum ada. Jalankan migrasi database atau SQL ALTER TABLE case_tickets terlebih dahulu.";
+      if (wantsJson) return res.status(503).json({ ok: false, error });
+      return res.status(503).render("error", {
+        active: "tickets",
+        title: "Migrasi database diperlukan",
+        message: error,
+      });
+    }
     client = await pool.connect();
     await client.query("BEGIN");
 
@@ -486,6 +514,15 @@ function quotePostgresIdentifier(identifier) {
 router.post("/tickets/:id/edit", async (req, res, next) => {
   const wantsJson = (req.get("accept") || "").includes("application/json");
   try {
+    if (!pool) {
+      const error = "DATABASE_URL belum dikonfigurasi. Edit tiket tidak dapat dijalankan.";
+      if (wantsJson) return res.status(503).json({ ok: false, error });
+      return res.status(503).render("error", {
+        active: "tickets",
+        title: "Database belum dikonfigurasi",
+        message: error,
+      });
+    }
     const idColumn = (await query(
       `SELECT column_name
        FROM information_schema.columns
@@ -592,6 +629,32 @@ router.post("/tickets/:id/edit", async (req, res, next) => {
 router.post("/tickets/:id/restore", async (req, res, next) => {
   const wantsJson = (req.get("accept") || "").includes("application/json");
   try {
+    if (!pool) {
+      const error = "DATABASE_URL belum dikonfigurasi. Pemulihan tiket tidak dapat dijalankan.";
+      if (wantsJson) return res.status(503).json({ ok: false, error });
+      return res.status(503).render("error", {
+        active: "tickets",
+        title: "Database belum dikonfigurasi",
+        message: error,
+      });
+    }
+    const softDeleteColumns = await query(
+      `SELECT column_name
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND table_name = 'case_tickets'
+         AND column_name IN ('deleted_at', 'deleted_by')`
+    );
+    const softDeleteNames = new Set(softDeleteColumns.rows.map((column) => column.column_name));
+    if (!softDeleteNames.has("deleted_at") || !softDeleteNames.has("deleted_by")) {
+      const error = "Kolom deleted_at/deleted_by belum ada. Jalankan migrasi database atau SQL ALTER TABLE case_tickets terlebih dahulu.";
+      if (wantsJson) return res.status(503).json({ ok: false, error });
+      return res.status(503).render("error", {
+        active: "tickets",
+        title: "Migrasi database diperlukan",
+        message: error,
+      });
+    }
     const result = await query(
       `UPDATE case_tickets
        SET deleted_at = NULL,
@@ -626,6 +689,23 @@ router.post("/tickets/:id/delete", async (req, res, next) => {
   let client;
   try {
     if (!pool) throw new Error("DATABASE_URL belum dikonfigurasi.");
+    const softDeleteColumns = await query(
+      `SELECT column_name
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND table_name = 'case_tickets'
+         AND column_name IN ('deleted_at', 'deleted_by')`
+    );
+    const softDeleteNames = new Set(softDeleteColumns.rows.map((column) => column.column_name));
+    if (!softDeleteNames.has("deleted_at") || !softDeleteNames.has("deleted_by")) {
+      const error = "Kolom deleted_at/deleted_by belum ada. Jalankan migrasi database atau SQL ALTER TABLE case_tickets terlebih dahulu.";
+      if (wantsJson) return res.status(503).json({ ok: false, error });
+      return res.status(503).render("error", {
+        active: "tickets",
+        title: "Migrasi database diperlukan",
+        message: error,
+      });
+    }
     client = await pool.connect();
     await client.query("BEGIN");
 
