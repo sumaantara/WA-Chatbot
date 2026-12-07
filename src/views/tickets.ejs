@@ -91,7 +91,8 @@
               <td class="ticket-value ticket-id-cell" title="<%= idValue %>"><%= idValue %></td>
               <% visibleColumns.forEach(function (column) {
                 const fullText = ticketValue(ticket[column]);
-                const displayText = fullText.length > 70 ? fullText.slice(0, 67) + '...' : fullText;
+                const isFullValueColumn = /^(ticket_code|contact_jid)$/i.test(column);
+                const displayText = !isFullValueColumn && fullText.length > 70 ? fullText.slice(0, 67) + '...' : fullText;
                   const isStatusColumn = column === statusColumn;
                   const isOpen = isStatusColumn && ['OPEN', 'ASSIGNED'].includes(String(ticket[column]).toUpperCase());
               %>
@@ -120,7 +121,7 @@
                       <% } %>
                     </td>
                   <% } else { %>
-                    <td class="ticket-value" title="<%= fullText %>">
+                    <td class="ticket-value <%= isFullValueColumn ? 'ticket-full-value' : '' %>" title="<%= fullText %>">
                       <% if (column === leadIdColumn && ticket[column] != null && ticket[column] !== '') { %>
                     <a class="ticket-lead-link" href="/leads/<%= encodeURIComponent(String(ticket[column])) %>">Lead #<%= displayText %></a>
                       <% } else { %>

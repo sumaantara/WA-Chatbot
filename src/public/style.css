@@ -186,11 +186,12 @@ table.table { width: 100%; border-collapse: collapse; }
 .table tbody tr:hover { background: #fafbfd; }
 .table tr.clickable { cursor: pointer; }
 .table.ticket-table { width: 100%; table-layout: fixed; }
-.ticket-table .ticket-id-column, .ticket-table .ticket-id-cell { width: 150px; }
+.ticket-table .ticket-id-column, .ticket-table .ticket-id-cell { width: 88px; }
 .ticket-table .ticket-status-cell { width: 88px; }
 .ticket-table .ticket-actions-column, .ticket-table .ticket-actions-cell { width: 220px; text-align: right; }
 .ticket-row-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .ticket-table .ticket-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ticket-table .ticket-value.ticket-full-value { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
 .ticket-expand-button { padding: 5px 10px; height: auto; width: auto; line-height: 1.3; }
 .ticket-expand-button:hover, .ticket-expand-button[aria-expanded="true"] { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
 .ticket-expand-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
