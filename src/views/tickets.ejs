@@ -72,7 +72,6 @@
         <thead>
           <tr>
             <th class="ticket-id-column"><%= ticketLabel(idColumn) %></th>
-            <% if (detailColumns.length) { %><th class="ticket-expand-column"><span class="sr-only">Detail</span></th><% } %>
             <% visibleColumns.forEach(function (column) { %>
               <th><%= ticketLabel(column) %></th>
             <% }) %>
@@ -90,17 +89,6 @@
               data-status="<%= statusColumn ? ticketValue(ticket[statusColumn]) : '' %>"
             >
               <td class="ticket-value ticket-id-cell" title="<%= idValue %>"><%= idValue %></td>
-              <% if (detailColumns.length) { %>
-                <td class="ticket-expand-cell">
-                  <button
-                    class="ticket-expand-button"
-                    type="button"
-                    aria-label="Tampilkan detail tiket"
-                    aria-expanded="false"
-                    aria-controls="<%= detailId %>"
-                  >+</button>
-                </td>
-              <% } %>
               <% visibleColumns.forEach(function (column) {
                 const fullText = ticketValue(ticket[column]);
                 const displayText = fullText.length > 70 ? fullText.slice(0, 67) + '...' : fullText;
@@ -143,6 +131,15 @@
               <% }) %>
               <td class="ticket-actions-cell">
                 <div class="ticket-row-actions">
+                  <% if (detailColumns.length) { %>
+                    <button
+                      class="btn btn-ghost btn-sm ticket-expand-button"
+                      type="button"
+                      aria-label="Tampilkan details tiket"
+                      aria-expanded="false"
+                      aria-controls="<%= detailId %>"
+                    >Details</button>
+                  <% } %>
                   <% if (showDeleted) { %>
                     <button
                       class="btn btn-success btn-sm ticket-restore-button"
@@ -168,7 +165,7 @@
             </tr>
             <% if (detailColumns.length) { %>
               <tr class="ticket-details-row" id="<%= detailId %>" hidden>
-                <td colspan="<%= visibleColumns.length + 3 %>">
+                <td colspan="<%= visibleColumns.length + 2 %>">
                   <dl class="ticket-details-grid">
                     <% detailColumns.forEach(function (column) { %>
                       <div class="ticket-detail-item">
