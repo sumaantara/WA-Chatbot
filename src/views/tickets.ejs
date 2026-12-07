@@ -135,7 +135,7 @@
                     <button
                       class="btn btn-ghost btn-sm ticket-expand-button"
                       type="button"
-                      aria-label="Tampilkan details tiket"
+                      aria-label="Tampilkan detail tiket"
                       aria-expanded="false"
                       aria-controls="<%= detailId %>"
                     >Details</button>
@@ -318,7 +318,7 @@
           detailRow.hidden = expanded;
           expandButton.setAttribute('aria-expanded', String(!expanded));
           expandButton.setAttribute('aria-label', expanded ? 'Tampilkan detail tiket' : 'Sembunyikan detail tiket');
-          expandButton.textContent = expanded ? '+' : '−';
+          expandButton.textContent = expanded ? 'Details' : 'Hide details';
         }
         return;
       }
