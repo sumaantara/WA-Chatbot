@@ -264,6 +264,20 @@
     }
 
     document.addEventListener('click', function (event) {
+      const expandButton = event.target.closest('.ticket-expand-button');
+      if (expandButton) {
+        const expanded = expandButton.getAttribute('aria-expanded') === 'true';
+        const detailId = expandButton.getAttribute('aria-controls');
+        const detailRow = document.getElementById(detailId);
+        if (detailRow) {
+          detailRow.hidden = expanded;
+          expandButton.setAttribute('aria-expanded', String(!expanded));
+          expandButton.setAttribute('aria-label', expanded ? 'Tampilkan detail tiket' : 'Sembunyikan detail tiket');
+          expandButton.textContent = expanded ? '+' : '−';
+        }
+        return;
+      }
+
       const editButton = event.target.closest('.ticket-edit-button');
       if (editButton) {
         const ticketId = editButton.dataset.ticketId;
@@ -369,19 +383,6 @@
       } finally {
         submitButton.disabled = false;
       }
-    });
-
-    document.querySelectorAll('.ticket-expand-button').forEach(function (button) {
-      button.addEventListener('click', function () {
-        const expanded = button.getAttribute('aria-expanded') === 'true';
-        const detailRow = document.getElementById(button.getAttribute('aria-controls'));
-        if (!detailRow) return;
-
-        detailRow.hidden = expanded;
-        button.setAttribute('aria-expanded', String(!expanded));
-        button.setAttribute('aria-label', expanded ? 'Tampilkan detail tiket' : 'Sembunyikan detail tiket');
-        button.textContent = expanded ? '+' : '−';
-      });
     });
 
     const ticketRows = Array.from(document.querySelectorAll('.ticket-row'));

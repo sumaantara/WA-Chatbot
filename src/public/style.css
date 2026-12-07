@@ -214,6 +214,7 @@ table.table { width: 100%; border-collapse: collapse; }
 .ticket-no-results { padding: 20px; }
 .ticket-limit-note { margin: 0; padding: 0 18px 14px; }
 .ticket-lead-link:hover { text-decoration: underline; }
+.ticket-details-row[hidden] { display: none; }
 .ticket-details-row td { padding: 14px 18px; background: var(--surface-2); white-space: normal; }
 .ticket-details-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 0; }
 .ticket-detail-item { min-width: 0; padding: 11px 13px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
