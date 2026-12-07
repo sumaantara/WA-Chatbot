@@ -296,12 +296,15 @@
           const value = escapeTicketField(ticket[column]);
           const textarea = typeof ticket[column] === 'string' && (ticket[column].length > 120 || /[\r\n]/.test(ticket[column]));
           const isDisabled = /^(ticket_code|contact_jid)$/i.test(column);
+          const disabledAttributes = isDisabled
+            ? ' disabled readonly aria-readonly="true" title="Kolom ini tidak dapat diubah"'
+            : '';
           return '<label class="ticket-edit-field"><span>' +
             ticketFieldLabel(column) +
             '</span>' +
             (textarea
-              ? '<textarea name="' + escapedColumn + '" rows="5"' + (isDisabled ? ' disabled' : '') + '>' + value + '</textarea>'
-              : '<input name="' + escapedColumn + '" type="text" value="' + value + '"' + (isDisabled ? ' disabled' : '') + '>') +
+              ? '<textarea name="' + escapedColumn + '" rows="5"' + disabledAttributes + '>' + value + '</textarea>'
+              : '<input name="' + escapedColumn + '" type="text" value="' + value + '"' + disabledAttributes + '>') +
             '</label>';
         }).join('');
         if (typeof ticketEditDialog.showModal === 'function') {

@@ -232,7 +232,9 @@ table.table { width: 100%; border-collapse: collapse; }
 .ticket-edit-field span { display: block; margin-bottom: 5px; }
 .ticket-edit-field textarea { min-height: 100px; }
 .ticket-edit-field input:disabled,
-.ticket-edit-field textarea:disabled { background: var(--surface-2); color: var(--text-3); cursor: not-allowed; opacity: 1; }
+.ticket-edit-field textarea:disabled,
+.ticket-edit-field input[readonly],
+.ticket-edit-field textarea[readonly] { background: #eef1f5; color: #667085; border-color: #d8dee8; cursor: not-allowed; opacity: 1; }
 .ticket-edit-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .person { display: flex; align-items: center; gap: 11px; min-width: 0; }
