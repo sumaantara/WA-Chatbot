@@ -220,6 +220,15 @@
   <%- icon('alert') %><div></div>
 </div>
 
+<div class="ticket-success-toast" id="ticket-success-toast" role="status" aria-live="polite" hidden>
+  <div class="ticket-success-icon" aria-hidden="true">✓</div>
+  <div>
+    <strong>Berhasil</strong>
+    <p id="ticket-success-message"></p>
+  </div>
+  <button class="ticket-success-close" type="button" aria-label="Tutup">×</button>
+</div>
+
 <% if (tickets.length) { %>
   <script>
     const ticketData = <%- JSON.stringify(tickets).replace(/</g, '\\u003c') %>;
@@ -231,6 +240,8 @@
     const ticketEditSubtitle = document.getElementById('ticket-edit-subtitle');
     const ticketActionError = document.getElementById('ticket-action-error');
     let editingTicketId = null;
+    let ticketSuccessRedirect = null;
+    let ticketSuccessTimer = null;
 
     function ticketFieldLabel(column) {
       return column.replace(/_/g, ' ').replace(/\b\w/g, function (letter) {
@@ -242,6 +253,23 @@
       ticketActionError.querySelector('div').textContent = message;
       ticketActionError.hidden = false;
     }
+
+    function showTicketSuccess(message, redirectUrl) {
+      const toast = document.getElementById('ticket-success-toast');
+      document.getElementById('ticket-success-message').textContent = message;
+      toast.hidden = false;
+      ticketSuccessRedirect = redirectUrl || '/tickets';
+      clearTimeout(ticketSuccessTimer);
+      ticketSuccessTimer = setTimeout(function () {
+        window.location.href = ticketSuccessRedirect;
+      }, 1800);
+    }
+
+    document.querySelector('.ticket-success-close').addEventListener('click', function () {
+      clearTimeout(ticketSuccessTimer);
+      document.getElementById('ticket-success-toast').hidden = true;
+      if (ticketSuccessRedirect) window.location.href = ticketSuccessRedirect;
+    });
 
     async function readTicketJsonResponse(response) {
       const contentType = response.headers.get('content-type') || '';
@@ -327,7 +355,7 @@
         }).then(async function (response) {
           const result = await readTicketJsonResponse(response);
           if (!response.ok || !result.ok) throw new Error(result.error || 'Gagal memulihkan tiket.');
-          window.location.href = '/tickets?view=deleted';
+          showTicketSuccess('Tiket berhasil dipulihkan.', '/tickets?view=deleted');
         }).catch(function (error) {
           showTicketActionError(error.message || 'Gagal memulihkan tiket.');
           restoreButton.disabled = false;
@@ -347,7 +375,7 @@
         }).then(async function (response) {
           const result = await readTicketJsonResponse(response);
           if (!response.ok || !result.ok) throw new Error(result.error || 'Gagal menghapus tiket.');
-          window.location.href = '/tickets';
+          showTicketSuccess('Tiket berhasil dipindahkan ke riwayat hapus.', '/tickets');
         }).catch(function (error) {
           showTicketActionError(error.message || 'Gagal menghapus tiket.');
           deleteButton.disabled = false;
@@ -381,7 +409,12 @@
         });
         const result = await readTicketJsonResponse(response);
         if (!response.ok || !result.ok) throw new Error(result.error || 'Gagal memperbarui tiket.');
-        window.location.href = '/tickets';
+        if (typeof ticketEditDialog.close === 'function') {
+          ticketEditDialog.close();
+        } else {
+          ticketEditDialog.removeAttribute('open');
+        }
+        showTicketSuccess('Perubahan tiket berhasil disimpan.', '/tickets');
       } catch (error) {
         showTicketActionError(error.message || 'Gagal memperbarui tiket.');
       } finally {
