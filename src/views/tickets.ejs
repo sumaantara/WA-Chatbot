@@ -90,6 +90,12 @@
           <% tickets.forEach(function (ticket, rowIndex) {
             const detailId = 'ticket-details-' + rowIndex;
             const idValue = ticketValue(ticket[idColumn]);
+            const mainDetailColumns = detailColumns.filter(function (column) {
+              return longTextColumn.test(column);
+            });
+            const metadataDetailColumns = detailColumns.filter(function (column) {
+              return !longTextColumn.test(column);
+            });
           %>
             <tr
               class="ticket-row"
@@ -175,25 +181,57 @@
             <% if (detailColumns.length) { %>
               <tr class="ticket-details-row" id="<%= detailId %>" hidden>
                 <td colspan="<%= visibleColumns.length + 2 %>">
-                  <div class="ticket-details-panel">
-                    <div class="ticket-details-heading">
-                      <span>Detail tambahan</span>
-                      <span class="ticket-details-count"><%= detailColumns.length %> informasi</span>
-                    </div>
-                    <dl class="ticket-details-grid">
-                      <% detailColumns.forEach(function (column) { %>
-                        <div class="ticket-detail-item">
-                          <dt><%= ticketLabel(column) %></dt>
-                          <dd>
-                            <% if (column === leadIdColumn && ticket[column] != null && ticket[column] !== '' && can('leads.view')) { %>
-                              <a class="ticket-lead-link" href="/leads/<%= encodeURIComponent(String(ticket[column])) %>">Lead #<%= ticketValue(ticket[column]) %></a>
-                            <% } else { %>
-                              <%= ticketValue(ticket[column]) %>
-                            <% } %>
-                          </dd>
+                  <div class="ticket-details-collapse">
+                    <div class="ticket-details-collapse-inner">
+                      <div class="ticket-details-panel">
+                        <div class="ticket-details-heading">
+                          <div>
+                            <span class="ticket-details-eyebrow">Informasi tiket</span>
+                            <strong>Detail tambahan</strong>
+                          </div>
+                          <span class="ticket-details-count"><%= detailColumns.length %> informasi</span>
                         </div>
-                      <% }) %>
-                    </dl>
+
+                        <% if (mainDetailColumns.length) { %>
+                          <div class="ticket-details-main">
+                            <% mainDetailColumns.forEach(function (column) { %>
+                              <section class="ticket-detail-content">
+                                <h3><%= ticketLabel(column) %></h3>
+                                <div>
+                                  <%= ticketValue(ticket[column]) %>
+                                </div>
+                              </section>
+                            <% }) %>
+                          </div>
+                        <% } %>
+
+                        <% if (metadataDetailColumns.length) { %>
+                          <dl class="ticket-details-grid">
+                            <% metadataDetailColumns.forEach(function (column) { %>
+                              <div class="ticket-detail-item">
+                                <dt><%= ticketLabel(column) %></dt>
+                                <dd>
+                                  <% if (column === leadIdColumn && ticket[column] != null && ticket[column] !== '' && can('leads.view')) { %>
+                                    <a class="ticket-lead-link" href="/leads/<%= encodeURIComponent(String(ticket[column])) %>">Lead #<%= ticketValue(ticket[column]) %></a>
+                                  <% } else { %>
+                                    <%= ticketValue(ticket[column]) %>
+                                  <% } %>
+                                </dd>
+                              </div>
+                            <% }) %>
+                          </dl>
+                        <% } %>
+
+                        <div class="ticket-details-footer">
+                          <span class="small muted">Tiket #<%= idValue %></span>
+                          <button
+                            class="btn btn-ghost btn-sm ticket-details-close"
+                            type="button"
+                            aria-controls="<%= detailId %>"
+                          >Tutup detail</button>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </td>
               </tr>
@@ -336,12 +374,37 @@
         const detailId = expandButton.getAttribute('aria-controls');
         const detailRow = document.getElementById(detailId);
         if (detailRow) {
-          detailRow.hidden = expanded;
-          expandButton.setAttribute('aria-expanded', String(!expanded));
-          expandButton.setAttribute('aria-label', expanded ? 'Tampilkan detail tiket' : 'Sembunyikan detail tiket');
-          const expandLabel = expandButton.querySelector('.ticket-expand-label');
-          if (expandLabel) expandLabel.textContent = expanded ? 'Lihat detail' : 'Sembunyikan';
+          const collapse = detailRow.querySelector('.ticket-details-collapse');
+          if (expanded) {
+            if (collapse) collapse.classList.remove('is-open');
+            expandButton.setAttribute('aria-expanded', 'false');
+            expandButton.setAttribute('aria-label', 'Tampilkan detail tiket');
+            const expandLabel = expandButton.querySelector('.ticket-expand-label');
+            if (expandLabel) expandLabel.textContent = 'Lihat detail';
+            window.setTimeout(function () {
+              if (expandButton.getAttribute('aria-expanded') === 'false') detailRow.hidden = true;
+            }, 230);
+          } else {
+            detailRow.hidden = false;
+            expandButton.setAttribute('aria-expanded', 'true');
+            expandButton.setAttribute('aria-label', 'Sembunyikan detail tiket');
+            const expandLabel = expandButton.querySelector('.ticket-expand-label');
+            if (expandLabel) expandLabel.textContent = 'Sembunyikan';
+            window.requestAnimationFrame(function () {
+              if (collapse) collapse.classList.add('is-open');
+            });
+          }
         }
+        return;
+      }
+
+      const closeDetailsButton = event.target.closest('.ticket-details-close');
+      if (closeDetailsButton) {
+        const detailId = closeDetailsButton.getAttribute('aria-controls');
+        const detailRow = document.getElementById(detailId);
+        const parentRow = detailRow && detailRow.previousElementSibling;
+        const expandButton = parentRow && parentRow.querySelector('.ticket-expand-button');
+        if (expandButton) expandButton.click();
         return;
       }
 
@@ -493,7 +556,16 @@
         if (detailsRow && detailsRow.classList.contains('ticket-details-row')) {
           const expandButton = row.querySelector('.ticket-expand-button');
           const isExpanded = expandButton && expandButton.getAttribute('aria-expanded') === 'true';
-          detailsRow.hidden = !isVisible || !isExpanded;
+          const collapse = detailsRow.querySelector('.ticket-details-collapse');
+          if (!isVisible || !isExpanded) {
+            if (collapse) collapse.classList.remove('is-open');
+            detailsRow.hidden = true;
+          } else {
+            detailsRow.hidden = false;
+            window.requestAnimationFrame(function () {
+              if (collapse) collapse.classList.add('is-open');
+            });
+          }
         }
       });
 
