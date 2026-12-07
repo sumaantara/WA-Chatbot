@@ -216,6 +216,26 @@
   </form>
 </dialog>
 
+<dialog class="ticket-edit-dialog ticket-close-dialog" id="ticket-close-dialog">
+  <div class="ticket-edit-dialog-head">
+    <div>
+      <h2>Tutup tiket</h2>
+      <p class="muted small" id="ticket-close-subtitle"></p>
+    </div>
+    <button class="ticket-dialog-close" type="button" id="ticket-close-dismiss" aria-label="Tutup" title="Tutup">×</button>
+  </div>
+  <div class="ticket-close-content">
+    <p class="small">Tiket akan ditutup dan pesan penutup akan dikirim kepada klien.</p>
+    <label class="ticket-edit-field" for="ticket-resolution-note">
+      <span>Resolution note <span class="muted">(opsional)</span></span>
+      <textarea id="ticket-resolution-note" rows="4" placeholder="Catatan penyelesaian tiket..."></textarea>
+    </label>
+  </div>
+  <div class="ticket-edit-dialog-actions">
+    <button class="btn btn-ghost" type="button" id="ticket-close-cancel">Batal</button>
+    <button class="btn btn-primary" type="button" id="ticket-close-confirm">Tutup tiket</button>
+  </div>
+</dialog>
 <div class="alert alert-error ticket-status-alert" id="ticket-action-error" role="alert" hidden>
   <%- icon('alert') %><div></div>
 </div>
@@ -491,6 +511,30 @@
 
     renderTicketPage();
 
+    const ticketCloseDialog = document.getElementById('ticket-close-dialog');
+    const ticketCloseSubtitle = document.getElementById('ticket-close-subtitle');
+    const ticketResolutionNote = document.getElementById('ticket-resolution-note');
+    let pendingTicketCloseForm = null;
+
+    function dismissTicketCloseDialog() {
+      if (typeof ticketCloseDialog.close === 'function') {
+        ticketCloseDialog.close();
+      } else {
+        ticketCloseDialog.removeAttribute('open');
+      }
+      pendingTicketCloseForm = null;
+    }
+
+    document.getElementById('ticket-close-cancel').addEventListener('click', dismissTicketCloseDialog);
+    document.getElementById('ticket-close-dismiss').addEventListener('click', dismissTicketCloseDialog);
+    document.getElementById('ticket-close-confirm').addEventListener('click', function () {
+      if (!pendingTicketCloseForm) return;
+      const form = pendingTicketCloseForm;
+      form.dataset.closeConfirmed = 'true';
+      dismissTicketCloseDialog();
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+
     document.querySelectorAll('.ticket-status-form').forEach(function (form) {
       form.addEventListener('submit', async function (event) {
         event.preventDefault();
@@ -500,13 +544,22 @@
         const errorAlert = document.getElementById('ticket-status-error');
         const targetStatus = statusInput.value;
         const previousStatus = form.closest('.ticket-row').dataset.status || 'CLOSED';
-        if (
-          targetStatus === 'CLOSED' &&
-          !window.confirm('Tutup tiket dan kirim satu pesan penutup kepada klien?')
-        ) {
+        if (targetStatus === 'CLOSED' && form.dataset.closeConfirmed !== 'true') {
+          pendingTicketCloseForm = form;
+          const ticketId = form.closest('.ticket-row').querySelector('.ticket-id-cell').textContent.trim();
+          ticketCloseSubtitle.textContent = 'Tiket #' + ticketId;
+          ticketResolutionNote.value = '';
+          if (typeof ticketCloseDialog.showModal === 'function') {
+            ticketCloseDialog.showModal();
+          } else {
+            ticketCloseDialog.setAttribute('open', '');
+          }
           return;
         }
+        const resolutionNote = targetStatus === 'CLOSED' ? ticketResolutionNote.value.trim() : '';
+        delete form.dataset.closeConfirmed;
         const requestBody = new URLSearchParams(new FormData(form));
+        if (targetStatus === 'CLOSED') requestBody.set('resolution_note', resolutionNote);
         const setStatus = function (status) {
           const isOpen = ['OPEN', 'ASSIGNED'].includes(String(status).toUpperCase());
           button.classList.toggle('is-open', isOpen);

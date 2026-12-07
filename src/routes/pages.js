@@ -355,6 +355,9 @@ router.get("/tickets", async (req, res, next) => {
 router.post("/tickets/:id/status", async (req, res, next) => {
   const wantsJson = (req.get("accept") || "").includes("application/json");
   const status = req.body.status;
+  const resolutionNote = typeof req.body.resolution_note === "string"
+    ? req.body.resolution_note.trim() || null
+    : null;
   if (status !== "OPEN" && status !== "CLOSED") {
     if (wantsJson) return res.status(400).json({ ok: false, error: "Status tiket harus OPEN atau CLOSED." });
     return res.status(400).render("error", {
@@ -412,10 +415,10 @@ router.post("/tickets/:id/status", async (req, res, next) => {
            SET status = 'CLOSED',
                closed_at = now(),
                closed_by = $2,
-               resolution_note = COALESCE(resolution_note, 'Closed from dashboard'),
+               resolution_note = $3,
                updated_at = now()
            WHERE id = $1`,
-          [ticket.id, req.session.username || "dashboard"]
+          [ticket.id, req.session.username || "dashboard", resolutionNote]
         );
         await client.query(
           `UPDATE bot_contacts
