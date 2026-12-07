@@ -4,7 +4,11 @@
     <div style="color:var(--red);margin-bottom:10px"><%- icon('alert', 32) %></div>
     <h1 style="font-size:20px;margin-bottom:8px"><%= typeof title !== 'undefined' ? title : 'Terjadi kesalahan' %></h1>
     <p class="muted"><%= message %></p>
-    <a class="btn btn-ghost mt" href="/"><%- icon('arrowLeft', 16) %> Kembali ke Ringkasan</a>
+    <% if (can('overview.view')) { %>
+      <a class="btn btn-ghost mt" href="/"><%- icon('arrowLeft', 16) %> Kembali ke Ringkasan</a>
+    <% } else if (can('tickets.view')) { %>
+      <a class="btn btn-ghost mt" href="/tickets"><%- icon('arrowLeft', 16) %> Kembali ke Tiket</a>
+    <% } %>
   </div>
 </div>
 <%- include('partials/bottom') %>

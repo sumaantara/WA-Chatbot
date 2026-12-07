@@ -220,6 +220,31 @@ table.table { width: 100%; border-collapse: collapse; }
 .ticket-detail-item { min-width: 0; padding: 11px 13px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
 .ticket-detail-item dt { margin-bottom: 5px; color: var(--text-3); font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
 .ticket-detail-item dd { margin: 0; color: var(--text-2); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.user-create-card { margin-bottom: 26px; }
+.user-create-form { max-width: 780px; }
+.user-permission-fieldset { min-width: 0; margin: 18px 0 0; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.user-permission-fieldset legend { padding: 0 6px; color: var(--text-2); font-weight: 650; font-size: 13px; }
+.user-permission-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.user-permission-option { display: flex; align-items: flex-start; gap: 9px; margin: 0; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); cursor: pointer; }
+.user-permission-option input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--primary); }
+.user-permission-option span { min-width: 0; }
+.user-permission-option strong, .user-permission-option small { display: block; }
+.user-permission-option strong { color: var(--text); font-size: 12.5px; }
+.user-permission-option small { margin-top: 2px; color: var(--text-3); font-weight: 400; line-height: 1.4; }
+.user-form-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
+.user-list-heading { display: flex; align-items: baseline; gap: 10px; margin: 0 0 12px; }
+.user-list-heading h2 { font-size: 17px; }
+.user-list { display: grid; gap: 14px; }
+.user-card { padding: 18px; }
+.user-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.user-card-head h3 { font-size: 15px; }
+.user-permission-form { margin-top: 12px; }
+.user-permission-form .user-permission-fieldset { margin-top: 0; }
+.user-card-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+.user-management-actions { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.user-reset-form { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.user-reset-form input { width: 190px; }
+.user-empty { padding: 32px 18px; }
 .ticket-edit-dialog { width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 20px 60px rgba(15, 27, 45, 0.24); }
 .ticket-edit-dialog::backdrop { background: rgba(15, 27, 45, 0.46); }
 .ticket-edit-dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 0; padding: 18px 20px 14px; border-bottom: 1px solid var(--border); }
@@ -443,6 +468,10 @@ table.mapping th { background: var(--surface-2); font-weight: 600; color: var(--
   .ticket-pagination-controls { justify-content: space-between; width: 100%; }
   .ticket-edit-fields { grid-template-columns: 1fr; }
   .ticket-row-actions { flex-direction: row; flex-wrap: wrap; }
+  .user-permission-grid { grid-template-columns: 1fr; }
+  .user-management-actions { flex-direction: column; }
+  .user-reset-form { justify-content: flex-start; }
+  .user-reset-form input { width: 100%; }
 }
 @media (max-width: 900px) {
   .app { display: block; min-height: 100vh; }

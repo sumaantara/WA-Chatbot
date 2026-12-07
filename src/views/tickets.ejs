@@ -103,7 +103,7 @@
               %>
                   <% if (isStatusColumn) { %>
                     <td class="ticket-status-cell">
-                      <% if (showDeleted) { %>
+                      <% if (showDeleted || !can('tickets.change_status')) { %>
                         <span class="ticket-status-switch <%= isOpen ? 'is-open' : 'is-closed' %>" aria-label="Status <%= isOpen ? 'OPEN' : 'CLOSED' %>">
                           <span class="ticket-status-knob" aria-hidden="true"></span>
                           <span class="ticket-status-label"><%= isOpen ? 'OPEN' : 'CLOSED' %></span>
@@ -127,7 +127,7 @@
                     </td>
                   <% } else { %>
                     <td class="ticket-value <%= isFullValueColumn ? 'ticket-full-value' : '' %>" title="<%= fullText %>">
-                      <% if (column === leadIdColumn && ticket[column] != null && ticket[column] !== '') { %>
+                      <% if (column === leadIdColumn && ticket[column] != null && ticket[column] !== '' && can('leads.view')) { %>
                     <a class="ticket-lead-link" href="/leads/<%= encodeURIComponent(String(ticket[column])) %>">Lead #<%= displayText %></a>
                       <% } else { %>
                     <%= displayText %>
@@ -146,20 +146,20 @@
                       aria-controls="<%= detailId %>"
                     >Details</button>
                   <% } %>
-                  <% if (showDeleted) { %>
+                  <% if (showDeleted && can('tickets.restore')) { %>
                     <button
                       class="btn btn-success btn-sm ticket-restore-button"
                       type="button"
                       data-ticket-id="<%= String(ticket[idColumn]) %>"
                     >Pulihkan</button>
-                  <% } else if (editableColumns.length) { %>
+                  <% } else if (!showDeleted && editableColumns.length && can('tickets.edit')) { %>
                     <button
                       class="btn btn-ghost btn-sm ticket-edit-button"
                       type="button"
                       data-ticket-id="<%= String(ticket[idColumn]) %>"
                     >Edit</button>
                   <% } %>
-                  <% if (!showDeleted) { %>
+                  <% if (!showDeleted && can('tickets.soft_delete')) { %>
                     <button
                       class="btn btn-danger btn-sm ticket-delete-button"
                       type="button"
@@ -177,7 +177,7 @@
                       <div class="ticket-detail-item">
                         <dt><%= ticketLabel(column) %></dt>
                         <dd>
-                          <% if (column === leadIdColumn && ticket[column] != null && ticket[column] !== '') { %>
+                          <% if (column === leadIdColumn && ticket[column] != null && ticket[column] !== '' && can('leads.view')) { %>
                             <a class="ticket-lead-link" href="/leads/<%= encodeURIComponent(String(ticket[column])) %>">Lead #<%= ticketValue(ticket[column]) %></a>
                           <% } else { %>
                             <%= ticketValue(ticket[column]) %>

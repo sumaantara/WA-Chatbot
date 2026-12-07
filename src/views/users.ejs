@@ -1,0 +1,131 @@
+<%- include('partials/top') %>
+
+<div class="page-head">
+  <div>
+    <h1>Manajemen User</h1>
+    <p>Akun <strong><%= superAdminUsername %></strong> adalah Super Admin. Dari sini Anda dapat mengatur akses Case Manager.</p>
+  </div>
+</div>
+
+<% if (saved) {
+  const messages = {
+    created: 'Akun Case Manager berhasil dibuat.',
+    permissions: 'Hak akses berhasil diperbarui.',
+    enabled: 'Akun berhasil diaktifkan.',
+    disabled: 'Akun berhasil dinonaktifkan dan sesi aktifnya dicabut.',
+    password: 'Password berhasil direset dan sesi aktif user dicabut.'
+  };
+%>
+  <div class="alert alert-success"><%- icon('check') %><div><%= messages[saved] || 'Perubahan berhasil disimpan.' %></div></div>
+<% } %>
+<% if (error) {
+  const errors = {
+    database: 'Database belum tersedia.',
+    username: 'Username wajib 3–50 karakter dan hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung.',
+    reserved: 'Username tersebut dipakai oleh Super Admin.',
+    'display-name': 'Nama tampilan wajib diisi dan maksimal 100 karakter.',
+    password: 'Password harus minimal 12 karakter.',
+    'password-mismatch': 'Konfirmasi password tidak cocok.',
+    duplicate: 'Username tersebut sudah digunakan.',
+    'not-found': 'User tidak ditemukan.'
+  };
+%>
+  <div class="alert alert-error"><%- icon('alert') %><div><%= errors[error] || 'Perubahan tidak dapat disimpan.' %></div></div>
+<% } %>
+
+<section class="card user-create-card">
+  <div class="card-head">
+    <div>
+      <h2>Tambah Case Manager</h2>
+      <div class="sub">Akun baru hanya mendapat permission yang Anda pilih. Akses tindakan tiket otomatis menyertakan izin untuk melihat tiket.</div>
+    </div>
+  </div>
+  <form class="card-body user-create-form" method="post" action="/users">
+    <div class="field-row">
+      <div>
+        <label for="new-user-display-name">Nama tampilan</label>
+        <input id="new-user-display-name" name="display_name" type="text" maxlength="100" required>
+      </div>
+      <div>
+        <label for="new-user-username">Username</label>
+        <input id="new-user-username" name="username" type="text" minlength="3" maxlength="50" pattern="[A-Za-z0-9._-]+" autocomplete="off" required>
+      </div>
+    </div>
+    <div class="field">
+      <label for="new-user-password">Password awal</label>
+      <input id="new-user-password" name="password" type="password" minlength="12" autocomplete="new-password" required>
+      <div class="small muted">Minimal 12 karakter. User dapat menggunakannya untuk login; Super Admin dapat meresetnya kapan saja.</div>
+    </div>
+    <fieldset class="user-permission-fieldset">
+      <legend>Hak akses awal</legend>
+      <div class="user-permission-grid">
+        <% permissions.forEach(function (permission) { %>
+          <label class="user-permission-option">
+            <input type="checkbox" name="permissions" value="<%= permission.key %>">
+            <span><strong><%= permission.label %></strong><small><%= permission.description %></small></span>
+          </label>
+        <% }) %>
+      </div>
+    </fieldset>
+    <div class="user-form-actions">
+      <button class="btn btn-primary" type="submit">Buat akun</button>
+    </div>
+  </form>
+</section>
+
+<div class="user-list-heading">
+  <h2>Akun Case Manager</h2>
+  <span class="small muted"><%= users.length %> akun</span>
+</div>
+
+<% if (!users.length) { %>
+  <div class="card empty user-empty"><%- icon('users', 30) %><strong>Belum ada Case Manager</strong>Buat akun pertama menggunakan formulir di atas.</div>
+<% } else { %>
+  <div class="user-list">
+    <% users.forEach(function (user) {
+      const userPermissions = Array.isArray(user.permissions) ? user.permissions : [];
+    %>
+      <section class="card user-card">
+        <header class="user-card-head">
+          <div>
+            <h3><%= user.display_name %></h3>
+            <div class="small muted">@<%= user.username %> · Case Manager · dibuat oleh <%= user.created_by || 'Super Admin' %></div>
+          </div>
+          <span class="badge <%= user.is_active ? 'b-green' : 'b-red' %>"><%= user.is_active ? 'Aktif' : 'Nonaktif' %></span>
+        </header>
+
+        <form class="user-permission-form" method="post" action="/users/<%= user.id %>/permissions">
+          <fieldset class="user-permission-fieldset">
+            <legend>Hak akses</legend>
+            <div class="user-permission-grid">
+              <% permissions.forEach(function (permission) { %>
+                <label class="user-permission-option">
+                  <input type="checkbox" name="permissions" value="<%= permission.key %>" <%= userPermissions.includes(permission.key) ? 'checked' : '' %>>
+                  <span><strong><%= permission.label %></strong><small><%= permission.description %></small></span>
+                </label>
+              <% }) %>
+            </div>
+          </fieldset>
+          <div class="user-card-actions">
+            <button class="btn btn-primary btn-sm" type="submit">Simpan hak akses</button>
+          </div>
+        </form>
+
+        <div class="user-management-actions">
+          <form method="post" action="/users/<%= user.id %>/toggle-active" onsubmit="return confirm('<%= user.is_active ? 'Nonaktifkan' : 'Aktifkan' %> akun @<%= user.username %>?')">
+            <button class="btn <%= user.is_active ? 'btn-danger' : 'btn-success' %> btn-sm" type="submit"><%= user.is_active ? 'Nonaktifkan akun' : 'Aktifkan akun' %></button>
+          </form>
+          <form class="user-reset-form" method="post" action="/users/<%= user.id %>/reset-password" onsubmit="return confirm('Reset password untuk @<%= user.username %>?')">
+            <label class="sr-only" for="reset-password-<%= user.id %>">Password baru</label>
+            <input id="reset-password-<%= user.id %>" name="password" type="password" minlength="12" placeholder="Password baru (min. 12)" autocomplete="new-password" required>
+            <label class="sr-only" for="reset-password-confirm-<%= user.id %>">Konfirmasi password baru</label>
+            <input id="reset-password-confirm-<%= user.id %>" name="password_confirm" type="password" minlength="12" placeholder="Konfirmasi password" autocomplete="new-password" required>
+            <button class="btn btn-ghost btn-sm" type="submit">Reset password</button>
+          </form>
+        </div>
+      </section>
+    <% }) %>
+  </div>
+<% } %>
+
+<%- include('partials/bottom') %>

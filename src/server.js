@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 
 import { pool, query } from "./lib/db.js";
-import { requireLogin, checkCredentials } from "./lib/auth.js";
+import { authenticateUser, defaultPathFor, loadAuthContext, requireLogin } from "./lib/auth.js";
 import { runMigrations } from "./lib/migrate.js";
 import { icon } from "./lib/icons.js";
 import * as fmt from "./lib/format.js";
@@ -50,6 +50,11 @@ app.use((req, res, next) => {
   res.locals.businessName = businessName;
   res.locals.loggedIn = Boolean(req.session?.loggedIn);
   res.locals.username = req.session?.username || null;
+  res.locals.displayName = req.session?.displayName || req.session?.username || null;
+  res.locals.role = req.session?.role || null;
+  res.locals.isSuperAdmin = req.session?.role === "super_admin";
+  res.locals.permissions = req.session?.permissions || [];
+  res.locals.can = (permission) => req.session?.role === "super_admin" || (req.session?.permissions || []).includes(permission);
   res.locals.icon = icon;
   res.locals.fmt = fmt;
   res.locals.currentUrl = req.originalUrl;
@@ -59,21 +64,34 @@ app.use((req, res, next) => {
 });
 
 app.get("/login", (req, res) => {
-  if (req.session?.loggedIn) return res.redirect("/");
+  if (req.session?.loggedIn) return res.redirect(defaultPathFor(req.session));
   res.render("login", { error: null });
 });
 
-app.post("/login", (req, res) => {
+app.post("/login", async (req, res, next) => {
   const { username, password } = req.body;
   try {
-    if (checkCredentials(username, password)) {
-      req.session.loggedIn = true;
-      req.session.username = username;
-      return res.redirect("/");
+    const user = await authenticateUser(username, password);
+    if (!user) {
+      return res.status(401).render("login", { error: "Username atau password salah." });
     }
-    return res.render("login", { error: "Username atau password salah." });
+
+    req.session.regenerate((err) => {
+      if (err) return next(err);
+      req.session.loggedIn = true;
+      req.session.username = user.username;
+      req.session.displayName = user.displayName;
+      req.session.role = user.role;
+      req.session.userId = user.id;
+      req.session.authVersion = user.authVersion;
+      req.session.permissions = user.permissions;
+      req.session.save((saveErr) => {
+        if (saveErr) return next(saveErr);
+        res.redirect(defaultPathFor(user));
+      });
+    });
   } catch (err) {
-    return res.render("login", { error: err.message });
+    next(err);
   }
 });
 
@@ -83,7 +101,7 @@ app.post("/logout", (req, res) => {
 
 // Jumlah meeting summary yang belum terhubung ke lead (badge di sidebar).
 async function inboxBadge(req, res, next) {
-  if (pool) {
+  if (pool && (req.auth?.isSuperAdmin || req.auth?.permissions.includes("summaries.view"))) {
     try {
       const { rows } = await query("SELECT count(*)::int AS n FROM meeting_summaries WHERE insightly_lead_id IS NULL");
       res.locals.inboxCount = rows[0]?.n || 0;
@@ -94,7 +112,7 @@ async function inboxBadge(req, res, next) {
   next();
 }
 
-app.use("/", requireLogin, inboxBadge, pagesRouter);
+app.use("/", requireLogin, loadAuthContext, inboxBadge, pagesRouter);
 
 app.use((req, res) => {
   res.status(404).render("error", { title: "Tidak ditemukan", message: "Halaman tidak ditemukan." });

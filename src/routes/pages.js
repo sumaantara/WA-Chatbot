@@ -5,8 +5,52 @@ import { loadDashboardData, computeMetrics, PERIODS } from "../lib/data.js";
 import { renderMarkdown } from "../lib/markdown.js";
 import { normEmail, normPhone } from "../lib/match.js";
 import { visaLabel } from "../lib/format.js";
+import { PERMISSIONS, hashPassword, normalizePermissions } from "../lib/auth.js";
 
 const router = express.Router();
+
+function permissionForRequest(req) {
+  const path = req.path;
+  if (path === "/no-access") return null;
+  if (path === "/users" || path.startsWith("/users/")) return "super_admin";
+  if (path === "/") return "overview.view";
+  if (path.startsWith("/leads")) return "leads.view";
+  if (path.startsWith("/bookings")) return req.method === "GET" ? "bookings.view" : "bookings.manage";
+  if (path.startsWith("/summaries")) return req.method === "GET" ? "summaries.view" : "summaries.manage";
+  if (path === "/integrations") return "integrations.view";
+  if (path.startsWith("/tickets")) {
+    if (req.method === "GET") return "tickets.view";
+    if (req.method !== "POST") return null;
+    if (path.endsWith("/status")) return "tickets.change_status";
+    if (path.endsWith("/edit")) return "tickets.edit";
+    if (path.endsWith("/delete")) return "tickets.soft_delete";
+    if (path.endsWith("/restore")) return "tickets.restore";
+  }
+  return null;
+}
+
+router.use((req, res, next) => {
+  if (req.auth?.isSuperAdmin) return next();
+  const requiredPermission = permissionForRequest(req);
+  const missingTicketView = req.path.startsWith("/tickets") &&
+    requiredPermission !== "tickets.view" &&
+    !req.auth?.permissions.includes("tickets.view");
+  if (
+    requiredPermission === "super_admin" ||
+    (requiredPermission && !req.auth?.permissions.includes(requiredPermission)) ||
+    missingTicketView
+  ) {
+    if ((req.get("accept") || "").includes("application/json")) {
+      return res.status(403).json({ ok: false, error: "Akun Anda tidak memiliki izin untuk tindakan ini." });
+    }
+    return res.status(403).render("error", {
+      active: null,
+      title: "Akses tidak diizinkan",
+      message: "Akun Anda belum diberi akses ke halaman atau tindakan ini. Hubungi Super Admin.",
+    });
+  }
+  next();
+});
 
 const STAGES = {
   all: "Semua",
@@ -19,6 +63,14 @@ const STAGES = {
 function flash(req) {
   return req.query.saved || null;
 }
+
+router.get("/no-access", (req, res) => {
+  res.status(403).render("error", {
+    active: null,
+    title: "Belum ada akses",
+    message: "Akun Anda belum diberi akses ke halaman dashboard. Hubungi Super Admin.",
+  });
+});
 
 // ---------------------------------------------------------------------------
 // Ringkasan (halaman utama)
@@ -879,6 +931,126 @@ router.post("/summaries/:sid/delete", async (req, res, next) => {
   try {
     await query("DELETE FROM meeting_summaries WHERE id = $1", [req.params.sid]);
     res.redirect("/summaries?saved=deleted");
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Manajemen akun Case Manager (Super Admin saja)
+// ---------------------------------------------------------------------------
+router.get("/users", async (req, res, next) => {
+  if (!pool) {
+    return res.status(503).render("error", {
+      active: "users",
+      title: "Database belum tersedia",
+      message: "Manajemen user membutuhkan DATABASE_URL yang terhubung ke Supabase.",
+    });
+  }
+  try {
+    const result = await query(
+      `SELECT id, username, display_name, permissions, is_active, created_by, created_at, updated_at
+       FROM dashboard_users
+       ORDER BY is_active DESC, lower(display_name), id`
+    );
+    res.render("users", {
+      active: "users",
+      title: "Manajemen User",
+      users: result.rows,
+      permissions: PERMISSIONS,
+      saved: req.query.saved || null,
+      error: req.query.error || null,
+      superAdminUsername: process.env.DASHBOARD_USERNAME || "admin",
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/users", async (req, res, next) => {
+  if (!pool) return res.status(503).redirect("/users?error=database");
+  const username = String(req.body.username || "").trim().toLowerCase();
+  const displayName = String(req.body.display_name || "").trim();
+  const password = String(req.body.password || "");
+  const permissions = normalizePermissions(req.body.permissions);
+  if (!/^[a-z0-9._-]{3,50}$/.test(username)) return res.redirect("/users?error=username");
+  if (username.toLowerCase() === (process.env.DASHBOARD_USERNAME || "admin").toLowerCase()) {
+    return res.redirect("/users?error=reserved");
+  }
+  if (!displayName || displayName.length > 100) return res.redirect("/users?error=display-name");
+  if (password.length < 12) return res.redirect("/users?error=password");
+
+  try {
+    const passwordHash = await hashPassword(password);
+    await query(
+      `INSERT INTO dashboard_users (username, display_name, password_hash, permissions, created_by)
+       VALUES ($1, $2, $3, $4::jsonb, $5)`,
+      [username, displayName, passwordHash, JSON.stringify(permissions), req.auth.username]
+    );
+    res.redirect("/users?saved=created");
+  } catch (err) {
+    if (err.code === "23505") return res.redirect("/users?error=duplicate");
+    next(err);
+  }
+});
+
+router.post("/users/:id/permissions", async (req, res, next) => {
+  if (!pool) return res.status(503).redirect("/users?error=database");
+  const permissions = normalizePermissions(req.body.permissions);
+  try {
+    const result = await query(
+      `UPDATE dashboard_users
+       SET permissions = $1::jsonb, updated_at = now()
+       WHERE id = $2
+       RETURNING id`,
+      [JSON.stringify(permissions), req.params.id]
+    );
+    if (!result.rowCount) return res.status(404).redirect("/users?error=not-found");
+    res.redirect("/users?saved=permissions");
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/users/:id/toggle-active", async (req, res, next) => {
+  if (!pool) return res.status(503).redirect("/users?error=database");
+  try {
+    const result = await query(
+      `UPDATE dashboard_users
+       SET is_active = NOT is_active,
+           auth_version = auth_version + 1,
+           updated_at = now()
+       WHERE id = $1
+       RETURNING id, is_active`,
+      [req.params.id]
+    );
+    if (!result.rowCount) return res.status(404).redirect("/users?error=not-found");
+    res.redirect(`/users?saved=${result.rows[0].is_active ? "enabled" : "disabled"}`);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/users/:id/reset-password", async (req, res, next) => {
+  if (!pool) return res.status(503).redirect("/users?error=database");
+  const password = String(req.body.password || "");
+  const passwordConfirm = String(req.body.password_confirm || "");
+  if (password.length < 12) return res.redirect("/users?error=password");
+  if (password !== passwordConfirm) return res.redirect("/users?error=password-mismatch");
+
+  try {
+    const passwordHash = await hashPassword(password);
+    const result = await query(
+      `UPDATE dashboard_users
+       SET password_hash = $1,
+           auth_version = auth_version + 1,
+           updated_at = now()
+       WHERE id = $2
+       RETURNING id`,
+      [passwordHash, req.params.id]
+    );
+    if (!result.rowCount) return res.status(404).redirect("/users?error=not-found");
+    res.redirect("/users?saved=password");
   } catch (err) {
     next(err);
   }

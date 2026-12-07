@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=16">
+  <link rel="stylesheet" href="/style.css?v=17">
 </head>
 <body>
 <div class="app">
@@ -21,22 +21,23 @@
     </div>
     <nav class="nav">
       <div class="nav-label">Menu</div>
-      <a href="/" class="<%= active === 'overview' ? 'active' : '' %>"><%- icon('home') %> Ringkasan</a>
-      <a href="/leads" class="<%= active === 'leads' ? 'active' : '' %>"><%- icon('users') %> Leads</a>
-      <a href="/tickets" class="<%= active === 'tickets' ? 'active' : '' %>"><%- icon('inbox') %> Tiket</a>
-      <a href="/bookings" class="<%= active === 'bookings' ? 'active' : '' %>"><%- icon('card') %> Booking &amp; Pembayaran</a>
-      <a href="/summaries" class="<%= active === 'summaries' ? 'active' : '' %>"><%- icon('file') %> Meeting Summary
+      <% if (can('overview.view')) { %><a href="/" class="<%= active === 'overview' ? 'active' : '' %>"><%- icon('home') %> Ringkasan</a><% } %>
+      <% if (can('leads.view')) { %><a href="/leads" class="<%= active === 'leads' ? 'active' : '' %>"><%- icon('users') %> Leads</a><% } %>
+      <% if (can('tickets.view')) { %><a href="/tickets" class="<%= active === 'tickets' ? 'active' : '' %>"><%- icon('inbox') %> Tiket</a><% } %>
+      <% if (can('bookings.view')) { %><a href="/bookings" class="<%= active === 'bookings' ? 'active' : '' %>"><%- icon('card') %> Booking &amp; Pembayaran</a><% } %>
+      <% if (can('summaries.view')) { %><a href="/summaries" class="<%= active === 'summaries' ? 'active' : '' %>"><%- icon('file') %> Meeting Summary
         <% if (inboxCount) { %><span class="badge-count" title="Summary belum terhubung ke lead"><%= inboxCount %></span><% } %>
-      </a>
-      <div class="nav-label">Pengaturan</div>
-      <a href="/integrations" class="<%= active === 'integrations' ? 'active' : '' %>"><%- icon('plug') %> Integrasi</a>
+      </a><% } %>
+      <% if (can('integrations.view') || isSuperAdmin) { %><div class="nav-label">Pengaturan</div><% } %>
+      <% if (can('integrations.view')) { %><a href="/integrations" class="<%= active === 'integrations' ? 'active' : '' %>"><%- icon('plug') %> Integrasi</a><% } %>
+      <% if (isSuperAdmin) { %><a href="/users" class="<%= active === 'users' ? 'active' : '' %>"><%- icon('users') %> Manajemen User</a><% } %>
     </nav>
     <div class="sidebar-foot">
       <div class="user-row">
         <div class="avatar"><%= fmt.initials(username || 'Admin') %></div>
         <div>
-          <div style="color:#fff;font-weight:600"><%= username || 'admin' %></div>
-          <div class="small" style="color:#8ea1c0">Konsultan</div>
+          <div style="color:#fff;font-weight:600"><%= displayName || username || 'admin' %></div>
+          <div class="small" style="color:#8ea1c0"><%= isSuperAdmin ? 'Super Admin' : 'Case Manager' %></div>
         </div>
       </div>
       <form method="post" action="/logout"><button class="logout-btn" type="submit"><%- icon('logout') %> Keluar</button></form>

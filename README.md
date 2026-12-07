@@ -96,8 +96,8 @@ Kode dashboard sudah kamu upload ke repo `https://github.com/sumaantara/WA-Chatb
    - `INSIGHTLY_API_KEY`
    - `INSIGHTLY_POD`
    - `DATABASE_URL` (dari Supabase project "Chatbot", langkah 2 di atas)
-   - `DASHBOARD_USERNAME`
-   - `DASHBOARD_PASSWORD` (pakai password yang KUAT — ini pintu masuk satu-satunya ke data leads calon klien)
+   - `DASHBOARD_USERNAME` (akun ini berperan sebagai Super Admin)
+   - `DASHBOARD_PASSWORD` (pakai password yang KUAT)
    - `SESSION_SECRET` (string acak panjang — generate dengan menjalankan `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` di komputer manapun yang ada Node, lalu copy hasilnya)
    - `BUSINESS_NAME` = `ONEderland Consulting`
 6. Klik **Create Web Service**. Render akan build & jalankan otomatis (±2-3 menit untuk pertama kali).
@@ -105,7 +105,9 @@ Kode dashboard sudah kamu upload ke repo `https://github.com/sumaantara/WA-Chatb
 
 ### Migrasi database
 
-Sudah TIDAK PERLU dijalankan manual — tabelnya sudah saya buat langsung di Supabase project "Chatbot" (schema `public`). `npm run db:migrate` tetap aman dijalankan kapan saja kalau perlu (semua perintahnya `IF NOT EXISTS`, tidak akan merusak data yang sudah ada).
+Migrasi dijalankan otomatis saat dashboard start. `npm run db:migrate` juga aman dijalankan manual kapan saja.
+
+Tabel `public.dashboard_users` menyimpan akun Case Manager: username, nama tampilan, password hash, role, permission JSONB, status aktif, versi autentikasi, dan audit waktu/pembuat. Akun `DASHBOARD_USERNAME` tidak disimpan di tabel ini dan selalu menjadi Super Admin. Setelah deploy, login sebagai Super Admin dan buka **Manajemen User** untuk membuat akun, mengatur permission tiket, menonaktifkan akun, atau mereset password. Permission diperiksa di server; menonaktifkan akun atau mereset password akan mencabut sesi aktif user terkait.
 
 ### Catatan paket gratis Render
 Paket Free Render akan "tidur" (sleep) kalau tidak ada yang akses selama ±15 menit, dan butuh beberapa detik untuk "bangun" lagi saat diakses pertama kali setelah tidur — wajar untuk alat internal, bukan bug. Kalau nanti dirasa mengganggu, tinggal upgrade ke paket berbayar termurah Render (~$7/bulan) supaya selalu online.
@@ -132,14 +134,13 @@ oneland-dashboard/
 │   │   ├── db.js          # koneksi Postgres (Supabase project "Chatbot", org "Wanderlen")
 │   │   ├── schema.sql     # skema tabel di schema public (meeting_summaries & loa_documents)
 │   │   ├── migrate.js     # jalankan schema.sql (npm run db:migrate)
-│   │   └── auth.js        # cek login shared-password
+│   │   └── auth.js        # autentikasi dan permission dashboard
 │   ├── views/              # halaman EJS (login, leads-list, lead-detail, error)
 │   └── public/style.css
 ├── .env.example
 └── package.json
 ```
 
-## 7. Rencana lanjutan (belum dikerjakan)
+## 7. Rencana lanjutan
 - Sambungkan tool LOA generator tim lain secara otomatis (begitu ada API/export dari tool itu) — saat ini LOA ditempel manual (teks/link).
-- Akun login terpisah per konsultan (saat ini 1 password bersama untuk semua).
 - Bisa ditambah: filter/statistik (jumlah leads per kategori visa per bulan, dll) kalau dibutuhkan.

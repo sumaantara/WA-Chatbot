@@ -10,6 +10,26 @@
 --   loa_documents         -> LOA per lead
 
 -- ---------------------------------------------------------------------------
+-- 0. Akun Case Manager. Akun Super Admin tetap berasal dari environment
+--    DASHBOARD_USERNAME / DASHBOARD_PASSWORD.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS dashboard_users (
+  id BIGSERIAL PRIMARY KEY,
+  username TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'case_manager' CHECK (role = 'case_manager'),
+  permissions JSONB NOT NULL DEFAULT '[]'::jsonb,
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  auth_version INTEGER NOT NULL DEFAULT 1,
+  created_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_dashboard_users_username
+  ON dashboard_users (lower(username));
+
+-- ---------------------------------------------------------------------------
 -- 1. Kontak bot WhatsApp. Ditulis oleh bot (wa-chatbot/src/dashboard-sync.js)
 --    setiap kali data kontak berubah. Isi chat TIDAK dikirim, cuma statistik.
 -- ---------------------------------------------------------------------------
