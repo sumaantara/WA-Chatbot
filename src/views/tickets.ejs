@@ -224,7 +224,7 @@
   <script>
     const ticketData = <%- JSON.stringify(tickets).replace(/</g, '\\u003c') %>;
     const ticketEditableColumns = <%- JSON.stringify(editableColumns) %>;
-    const ticketIdColumn = <%= JSON.stringify(idColumn) %>;
+    const ticketIdColumn = <%- JSON.stringify(idColumn) %>;
     const ticketEditDialog = document.getElementById('ticket-edit-dialog');
     const ticketEditForm = document.getElementById('ticket-edit-form');
     const ticketEditFields = document.getElementById('ticket-edit-fields');
@@ -254,9 +254,19 @@
         : 'Permintaan gagal. Silakan coba lagi.');
     }
 
-    document.querySelectorAll('.ticket-edit-button').forEach(function (button) {
-      button.addEventListener('click', function () {
-        const ticketId = button.dataset.ticketId;
+    function escapeTicketField(value) {
+      return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    document.addEventListener('click', function (event) {
+      const editButton = event.target.closest('.ticket-edit-button');
+      if (editButton) {
+        const ticketId = editButton.dataset.ticketId;
         const ticket = ticketData.find(function (item) {
           return String(item[ticketIdColumn]) === String(ticketId);
         });
@@ -268,22 +278,71 @@
         editingTicketId = ticketId;
         ticketEditSubtitle.textContent = 'Tiket #' + ticketId;
         ticketEditFields.innerHTML = ticketEditableColumns.map(function (column) {
-          const value = ticket[column] == null ? '' : String(ticket[column]).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const escapedColumn = escapeTicketField(column);
+          const value = escapeTicketField(ticket[column]);
           const textarea = typeof ticket[column] === 'string' && (ticket[column].length > 120 || /[\r\n]/.test(ticket[column]));
           return '<label class="ticket-edit-field"><span>' +
             ticketFieldLabel(column) +
             '</span>' +
             (textarea
-              ? '<textarea name="' + column + '" rows="5">' + value + '</textarea>'
-              : '<input name="' + column + '" type="text" value="' + value + '">') +
+              ? '<textarea name="' + escapedColumn + '" rows="5">' + value + '</textarea>'
+              : '<input name="' + escapedColumn + '" type="text" value="' + value + '">') +
             '</label>';
         }).join('');
-        ticketEditDialog.showModal();
-      });
+        if (typeof ticketEditDialog.showModal === 'function') {
+          ticketEditDialog.showModal();
+        } else {
+          ticketEditDialog.setAttribute('open', '');
+        }
+        return;
+      }
+
+      const restoreButton = event.target.closest('.ticket-restore-button');
+      if (restoreButton) {
+        const ticketId = restoreButton.dataset.ticketId;
+        if (!window.confirm('Pulihkan tiket #' + ticketId + '?')) return;
+        restoreButton.disabled = true;
+        ticketActionError.hidden = true;
+        fetch('/tickets/' + encodeURIComponent(ticketId) + '/restore', {
+          method: 'POST',
+          headers: { 'Accept': 'application/json' }
+        }).then(async function (response) {
+          const result = await readTicketJsonResponse(response);
+          if (!response.ok || !result.ok) throw new Error(result.error || 'Gagal memulihkan tiket.');
+          window.location.href = '/tickets?view=deleted';
+        }).catch(function (error) {
+          showTicketActionError(error.message || 'Gagal memulihkan tiket.');
+          restoreButton.disabled = false;
+        });
+        return;
+      }
+
+      const deleteButton = event.target.closest('.ticket-delete-button');
+      if (deleteButton) {
+        const ticketId = deleteButton.dataset.ticketId;
+        if (!window.confirm('Pindahkan tiket #' + ticketId + ' ke riwayat hapus? Tiket masih dapat dipulihkan.')) return;
+        deleteButton.disabled = true;
+        ticketActionError.hidden = true;
+        fetch('/tickets/' + encodeURIComponent(ticketId) + '/delete', {
+          method: 'POST',
+          headers: { 'Accept': 'application/json' }
+        }).then(async function (response) {
+          const result = await readTicketJsonResponse(response);
+          if (!response.ok || !result.ok) throw new Error(result.error || 'Gagal menghapus tiket.');
+          window.location.href = '/tickets';
+        }).catch(function (error) {
+          showTicketActionError(error.message || 'Gagal menghapus tiket.');
+          deleteButton.disabled = false;
+        });
+      }
     });
 
     document.getElementById('ticket-edit-cancel').addEventListener('click', function () {
-      ticketEditDialog.close();
+      if (typeof ticketEditDialog.close === 'function') {
+        ticketEditDialog.close();
+      } else {
+        ticketEditDialog.removeAttribute('open');
+      }
     });
 
     ticketEditForm.addEventListener('submit', async function (event) {
@@ -310,48 +369,6 @@
       } finally {
         submitButton.disabled = false;
       }
-    });
-
-    document.querySelectorAll('.ticket-restore-button').forEach(function (button) {
-      button.addEventListener('click', async function () {
-        const ticketId = button.dataset.ticketId;
-        if (!window.confirm('Pulihkan tiket #' + ticketId + '?')) return;
-        button.disabled = true;
-        ticketActionError.hidden = true;
-        try {
-          const response = await fetch('/tickets/' + encodeURIComponent(ticketId) + '/restore', {
-            method: 'POST',
-            headers: { 'Accept': 'application/json' }
-          });
-          const result = await readTicketJsonResponse(response);
-          if (!response.ok || !result.ok) throw new Error(result.error || 'Gagal memulihkan tiket.');
-          window.location.href = '/tickets?view=deleted';
-        } catch (error) {
-          showTicketActionError(error.message || 'Gagal memulihkan tiket.');
-          button.disabled = false;
-        }
-      });
-    });
-
-    document.querySelectorAll('.ticket-delete-button').forEach(function (button) {
-      button.addEventListener('click', async function () {
-        const ticketId = button.dataset.ticketId;
-        if (!window.confirm('Pindahkan tiket #' + ticketId + ' ke riwayat hapus? Tiket masih dapat dipulihkan.')) return;
-        button.disabled = true;
-        ticketActionError.hidden = true;
-        try {
-          const response = await fetch('/tickets/' + encodeURIComponent(ticketId) + '/delete', {
-            method: 'POST',
-            headers: { 'Accept': 'application/json' }
-          });
-          const result = await readTicketJsonResponse(response);
-          if (!response.ok || !result.ok) throw new Error(result.error || 'Gagal menghapus tiket.');
-          window.location.href = '/tickets';
-        } catch (error) {
-          showTicketActionError(error.message || 'Gagal menghapus tiket.');
-          button.disabled = false;
-        }
-      });
     });
 
     document.querySelectorAll('.ticket-expand-button').forEach(function (button) {

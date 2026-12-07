@@ -735,11 +735,19 @@ router.post("/tickets/:id/delete", async (req, res, next) => {
         AND active_ticket_id = $2`,
       [ticket.contact_jid, ticket.id]
     );
-    await client.query(
-      `DELETE FROM case_ticket_closure_notifications
-       WHERE ticket_id = $1`,
-      [ticket.id]
+    const notificationTable = await client.query(
+      `SELECT to_regclass('public.case_ticket_closure_notifications') AS table_name`
     );
+    if (notificationTable.rows[0]?.table_name) {
+      await client.query(
+        `UPDATE case_ticket_closure_notifications
+         SET cancelled_at = COALESCE(cancelled_at, now())
+         WHERE ticket_id = $1
+           AND sent_at IS NULL
+           AND cancelled_at IS NULL`,
+        [ticket.id]
+      );
+    }
     const result = await client.query(
       `UPDATE case_tickets
        SET deleted_at = now(),
