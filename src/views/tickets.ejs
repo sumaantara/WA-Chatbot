@@ -36,11 +36,14 @@
   const ticketValue = function (value) {
     if (value == null || value === '') return '—';
     if (value instanceof Date) return fmt.fmtDateTime(value);
+    if (value === 'family_visa') return 'Family Visa';
+    if (value === 'working_visa') return 'Working Visa';
     if (typeof value === 'object') return JSON.stringify(value);
     return String(value);
   };
   const ticketLabel = function (column) {
     if (column === 'bot_contact_name') return 'Nama Klien';
+    if (column === 'case_manager_category') return 'Kategori Case Manager';
     return column.replace(/_/g, ' ').replace(/\b\w/g, function (letter) { return letter.toUpperCase(); });
   };
 %>

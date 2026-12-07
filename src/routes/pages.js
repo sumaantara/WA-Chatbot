@@ -5,7 +5,12 @@ import { loadDashboardData, computeMetrics, PERIODS } from "../lib/data.js";
 import { renderMarkdown } from "../lib/markdown.js";
 import { normEmail, normPhone } from "../lib/match.js";
 import { visaLabel } from "../lib/format.js";
-import { PERMISSIONS, hashPassword, normalizePermissions } from "../lib/auth.js";
+import {
+  CASE_MANAGER_CATEGORIES,
+  PERMISSIONS,
+  hashPassword,
+  normalizePermissions,
+} from "../lib/auth.js";
 
 const router = express.Router();
 
@@ -366,13 +371,23 @@ router.get("/tickets", async (req, res, next) => {
        LIMIT 1`
     );
     const showDeleted = req.query.view === "deleted";
+    const filters = [];
+    const params = [];
+    if (deletedColumn.rows.length) {
+      filters.push(showDeleted ? "ticket.deleted_at IS NOT NULL" : "ticket.deleted_at IS NULL");
+    }
+    if (!req.auth.isSuperAdmin) {
+      params.push(req.auth.caseManagerCategory || null);
+      filters.push(`ticket.case_manager_category = $${params.length}`);
+    }
     const result = await query(
       `SELECT ticket.*, bot_contact.name AS bot_contact_name
        FROM case_tickets AS ticket
        LEFT JOIN bot_contacts AS bot_contact ON bot_contact.jid = ticket.contact_jid
-       ${deletedColumn.rows.length ? (showDeleted ? "WHERE ticket.deleted_at IS NOT NULL" : "WHERE ticket.deleted_at IS NULL") : ""}
+       ${filters.length ? `WHERE ${filters.join(" AND ")}` : ""}
        ORDER BY ${deletedColumn.rows.length && showDeleted ? "ticket.deleted_at DESC NULLS LAST," : ""} ticket.id ASC
-       LIMIT 300`
+       LIMIT 300`,
+      params
     );
     const idColumn = result.fields.map((field) => field.name).find((column) => column.toLowerCase() === "id") || result.fields[0]?.name;
     const statusColumn = result.fields.map((field) => field.name).find((column) => /^status$/i.test(column));
@@ -382,6 +397,7 @@ router.get("/tickets", async (req, res, next) => {
         column !== idColumn &&
         column !== statusColumn &&
         column !== "bot_contact_name" &&
+        (req.auth.isSuperAdmin || column !== "case_manager_category") &&
         !/^(created_at|updated_at|deleted_at|deleted_by|synced_at)$/i.test(column)
       );
     res.render("tickets", {
@@ -446,7 +462,7 @@ router.post("/tickets/:id/status", async (req, res, next) => {
     await client.query("BEGIN");
 
     const { rows } = await client.query(
-      `SELECT id, ticket_code, contact_jid, assigned_consultant_jid, status
+      `SELECT id, ticket_code, contact_jid, assigned_consultant_jid, case_manager_category, status
        FROM case_tickets
        WHERE id = $1
        FOR UPDATE`,
@@ -460,6 +476,19 @@ router.post("/tickets/:id/status", async (req, res, next) => {
         active: "tickets",
         title: "Tiket tidak ditemukan",
         message: `Tiket #${req.params.id} tidak ditemukan.`,
+      });
+    }
+    if (
+      !req.auth.isSuperAdmin &&
+      (!req.auth.caseManagerCategory ||
+        ticket.case_manager_category !== req.auth.caseManagerCategory)
+    ) {
+      await client.query("ROLLBACK");
+      if (wantsJson) return res.status(404).json({ ok: false, error: "Tiket tidak ditemukan." });
+      return res.status(404).render("error", {
+        active: "tickets",
+        title: "Tiket tidak ditemukan",
+        message: "Tiket tidak ditemukan.",
       });
     }
 
@@ -606,6 +635,7 @@ router.post("/tickets/:id/edit", async (req, res, next) => {
       "deleted_at",
       "deleted_by",
       "synced_at",
+      ...(!req.auth.isSuperAdmin ? ["case_manager_category"] : []),
     ].filter(Boolean));
     const columnMap = new Map(
       columnsResult.rows
@@ -657,12 +687,17 @@ router.post("/tickets/:id/edit", async (req, res, next) => {
     }
 
     params.push(req.params.id);
+    let ticketScope = "";
+    if (!req.auth.isSuperAdmin) {
+      params.push(req.auth.caseManagerCategory || null);
+      ticketScope = ` AND case_manager_category = $${params.length}`;
+    }
     const updatedAtColumn = columnsResult.rows.some((column) => column.column_name === "updated_at");
     if (updatedAtColumn) assignments.push("updated_at = now()");
     const result = await query(
       `UPDATE case_tickets
        SET ${assignments.join(", ")}
-       WHERE ${quotePostgresIdentifier(idColumn)} = $${params.length}
+       WHERE ${quotePostgresIdentifier(idColumn)} = $${params.length - (req.auth.isSuperAdmin ? 0 : 1)}${ticketScope}
        RETURNING ${quotePostgresIdentifier(idColumn)} AS id`,
       params
     );
@@ -715,6 +750,12 @@ router.post("/tickets/:id/restore", async (req, res, next) => {
         message: error,
       });
     }
+    const restoreParams = [req.params.id];
+    let ticketScope = "";
+    if (!req.auth.isSuperAdmin) {
+      restoreParams.push(req.auth.caseManagerCategory || null);
+      ticketScope = " AND case_manager_category = $2";
+    }
     const result = await query(
       `UPDATE case_tickets
        SET deleted_at = NULL,
@@ -722,8 +763,9 @@ router.post("/tickets/:id/restore", async (req, res, next) => {
            updated_at = now()
        WHERE id = $1
          AND deleted_at IS NOT NULL
+         ${ticketScope}
        RETURNING id`,
-      [req.params.id]
+      restoreParams
     );
     if (!result.rowCount) {
       if (wantsJson) return res.status(404).json({ ok: false, error: `Tiket #${req.params.id} tidak ditemukan dalam riwayat hapus.` });
@@ -770,7 +812,7 @@ router.post("/tickets/:id/delete", async (req, res, next) => {
     await client.query("BEGIN");
 
     const { rows: ticketRows } = await client.query(
-      `SELECT id, contact_jid
+      `SELECT id, contact_jid, case_manager_category
        FROM case_tickets
        WHERE id = $1
        FOR UPDATE`,
@@ -784,6 +826,19 @@ router.post("/tickets/:id/delete", async (req, res, next) => {
        active: "tickets",
        title: "Tiket tidak ditemukan",
        message: `Tiket #${req.params.id} tidak ditemukan.`,
+      });
+    }
+    if (
+      !req.auth.isSuperAdmin &&
+      (!req.auth.caseManagerCategory ||
+        ticket.case_manager_category !== req.auth.caseManagerCategory)
+    ) {
+      await client.query("ROLLBACK");
+      if (wantsJson) return res.status(404).json({ ok: false, error: "Tiket tidak ditemukan." });
+      return res.status(404).render("error", {
+        active: "tickets",
+        title: "Tiket tidak ditemukan",
+        message: "Tiket tidak ditemukan.",
       });
     }
 
@@ -949,7 +1004,7 @@ router.get("/users", async (req, res, next) => {
   }
   try {
     const result = await query(
-      `SELECT id, username, display_name, permissions, is_active, created_by, created_at, updated_at
+      `SELECT id, username, display_name, case_manager_category, permissions, is_active, created_by, created_at, updated_at
        FROM dashboard_users
        ORDER BY is_active DESC, lower(display_name), id`
     );
@@ -958,6 +1013,7 @@ router.get("/users", async (req, res, next) => {
       title: "Manajemen User",
       users: result.rows,
       permissions: PERMISSIONS,
+      caseManagerCategories: CASE_MANAGER_CATEGORIES,
       saved: req.query.saved || null,
       error: req.query.error || null,
       superAdminUsername: process.env.DASHBOARD_USERNAME || "admin",
@@ -971,6 +1027,7 @@ router.post("/users", async (req, res, next) => {
   if (!pool) return res.status(503).redirect("/users?error=database");
   const username = String(req.body.username || "").trim().toLowerCase();
   const displayName = String(req.body.display_name || "").trim();
+  const caseManagerCategory = String(req.body.case_manager_category || "");
   const password = String(req.body.password || "");
   const permissions = normalizePermissions(req.body.permissions);
   if (!/^[a-z0-9._-]{3,50}$/.test(username)) return res.redirect("/users?error=username");
@@ -978,14 +1035,17 @@ router.post("/users", async (req, res, next) => {
     return res.redirect("/users?error=reserved");
   }
   if (!displayName || displayName.length > 100) return res.redirect("/users?error=display-name");
+  if (!CASE_MANAGER_CATEGORIES.some((category) => category.key === caseManagerCategory)) {
+    return res.redirect("/users?error=category");
+  }
   if (password.length < 12) return res.redirect("/users?error=password");
 
   try {
     const passwordHash = await hashPassword(password);
     await query(
-      `INSERT INTO dashboard_users (username, display_name, password_hash, permissions, created_by)
-       VALUES ($1, $2, $3, $4::jsonb, $5)`,
-      [username, displayName, passwordHash, JSON.stringify(permissions), req.auth.username]
+      `INSERT INTO dashboard_users (username, display_name, case_manager_category, password_hash, permissions, created_by)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6)`,
+      [username, displayName, caseManagerCategory, passwordHash, JSON.stringify(permissions), req.auth.username]
     );
     res.redirect("/users?saved=created");
   } catch (err) {
@@ -996,17 +1056,21 @@ router.post("/users", async (req, res, next) => {
 
 router.post("/users/:id/permissions", async (req, res, next) => {
   if (!pool) return res.status(503).redirect("/users?error=database");
+  const caseManagerCategory = String(req.body.case_manager_category || "");
+  if (!CASE_MANAGER_CATEGORIES.some((category) => category.key === caseManagerCategory)) {
+    return res.redirect("/users?error=category");
+  }
   const permissions = normalizePermissions(req.body.permissions);
   try {
     const result = await query(
       `UPDATE dashboard_users
-       SET permissions = $1::jsonb, updated_at = now()
-       WHERE id = $2
+       SET permissions = $1::jsonb, case_manager_category = $2, updated_at = now()
+       WHERE id = $3
        RETURNING id`,
-      [JSON.stringify(permissions), req.params.id]
+      [JSON.stringify(permissions), caseManagerCategory, req.params.id]
     );
     if (!result.rowCount) return res.status(404).redirect("/users?error=not-found");
-    res.redirect("/users?saved=permissions");
+    res.redirect("/users?saved=settings");
   } catch (err) {
     next(err);
   }

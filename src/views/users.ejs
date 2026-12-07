@@ -10,7 +10,7 @@
 <% if (saved) {
   const messages = {
     created: 'Akun Case Manager berhasil dibuat.',
-    permissions: 'Hak akses berhasil diperbarui.',
+    settings: 'Hak akses dan kategori berhasil diperbarui.',
     enabled: 'Akun berhasil diaktifkan.',
     disabled: 'Akun berhasil dinonaktifkan dan sesi aktifnya dicabut.',
     password: 'Password berhasil direset dan sesi aktif user dicabut.'
@@ -24,6 +24,7 @@
     username: 'Username wajib 3–50 karakter dan hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung.',
     reserved: 'Username tersebut dipakai oleh Super Admin.',
     'display-name': 'Nama tampilan wajib diisi dan maksimal 100 karakter.',
+    category: 'Pilih kategori Family Visa atau Working Visa.',
     password: 'Password harus minimal 12 karakter.',
     'password-mismatch': 'Konfirmasi password tidak cocok.',
     duplicate: 'Username tersebut sudah digunakan.',
@@ -50,6 +51,15 @@
         <label for="new-user-username">Username</label>
         <input id="new-user-username" name="username" type="text" minlength="3" maxlength="50" pattern="[A-Za-z0-9._-]+" autocomplete="off" required>
       </div>
+    </div>
+    <div class="field">
+      <label for="new-user-category">Kategori Case Manager</label>
+      <select id="new-user-category" name="case_manager_category" required>
+        <option value="" selected disabled>Pilih kategori</option>
+        <% caseManagerCategories.forEach(function (category) { %>
+          <option value="<%= category.key %>"><%= category.label %></option>
+        <% }) %>
+      </select>
     </div>
     <div class="field">
       <label for="new-user-password">Password awal</label>
@@ -108,17 +118,29 @@
   <div class="user-list">
     <% users.forEach(function (user) {
       const userPermissions = Array.isArray(user.permissions) ? user.permissions : [];
+      const userCategory = caseManagerCategories.find(function (category) {
+        return category.key === user.case_manager_category;
+      });
     %>
       <section class="card user-card">
         <header class="user-card-head">
           <div>
             <h3><%= user.display_name %></h3>
-            <div class="small muted">@<%= user.username %> · Case Manager · dibuat oleh <%= user.created_by || 'Super Admin' %></div>
+            <div class="small muted">@<%= user.username %> · <%= userCategory ? userCategory.label : 'Kategori belum dipilih' %> · dibuat oleh <%= user.created_by || 'Super Admin' %></div>
           </div>
           <span class="badge <%= user.is_active ? 'b-green' : 'b-red' %>"><%= user.is_active ? 'Aktif' : 'Nonaktif' %></span>
         </header>
 
         <form class="user-permission-form" method="post" action="/users/<%= user.id %>/permissions">
+          <div class="field">
+            <label for="user-category-<%= user.id %>">Kategori Case Manager</label>
+            <select id="user-category-<%= user.id %>" name="case_manager_category" required>
+              <option value="" <%= user.case_manager_category ? '' : 'selected' %> disabled>Pilih kategori</option>
+              <% caseManagerCategories.forEach(function (category) { %>
+                <option value="<%= category.key %>" <%= user.case_manager_category === category.key ? 'selected' : '' %>><%= category.label %></option>
+              <% }) %>
+            </select>
+          </div>
           <fieldset class="user-permission-fieldset">
             <legend>Hak akses</legend>
             <div class="user-permission-grid">
@@ -131,7 +153,7 @@
             </div>
           </fieldset>
           <div class="user-card-actions">
-            <button class="btn btn-primary btn-sm" type="submit">Simpan hak akses</button>
+            <button class="btn btn-primary btn-sm" type="submit">Simpan perubahan</button>
           </div>
         </form>
 

@@ -17,6 +17,9 @@ CREATE TABLE IF NOT EXISTS dashboard_users (
   id BIGSERIAL PRIMARY KEY,
   username TEXT NOT NULL,
   display_name TEXT NOT NULL,
+  case_manager_category TEXT CHECK (
+    case_manager_category IS NULL OR case_manager_category IN ('family_visa', 'working_visa')
+  ),
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'case_manager' CHECK (role = 'case_manager'),
   permissions JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -26,6 +29,10 @@ CREATE TABLE IF NOT EXISTS dashboard_users (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE dashboard_users
+  ADD COLUMN IF NOT EXISTS case_manager_category TEXT CHECK (
+    case_manager_category IS NULL OR case_manager_category IN ('family_visa', 'working_visa')
+  );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_dashboard_users_username
   ON dashboard_users (lower(username));
 
@@ -79,8 +86,11 @@ CREATE INDEX IF NOT EXISTS idx_case_ticket_closure_notifications_pending
 DO $$
 BEGIN
   IF to_regclass('public.case_tickets') IS NOT NULL THEN
+    ALTER TABLE case_tickets ADD COLUMN IF NOT EXISTS case_manager_category TEXT;
     ALTER TABLE case_tickets ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
     ALTER TABLE case_tickets ADD COLUMN IF NOT EXISTS deleted_by TEXT;
+    CREATE INDEX IF NOT EXISTS idx_case_tickets_case_manager_category
+      ON case_tickets (case_manager_category);
     CREATE INDEX IF NOT EXISTS idx_case_tickets_deleted_at
       ON case_tickets (deleted_at)
       WHERE deleted_at IS NOT NULL;

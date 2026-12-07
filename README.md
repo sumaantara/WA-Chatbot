@@ -4,7 +4,7 @@ Dashboard internal konsultan ONEderland Consulting:
 
 - **Ringkasan**: funnel *Chat masuk → Qualified → Lead di CRM → Sudah bayar konsultasi* (pilih periode 7/30/90 hari/semua), grafik harian, kategori visa, konsultasi mendatang, summary terbaru.
 - **Leads**: lead dari bot WA (langsung dari Insightly, bertag `wachatbot`) + status booking/bayar/summary, filter per tahap.
-- **Tiket**: record tiket dibaca langsung dari tabel `case_tickets` di Supabase project **Chatbot**. Menutup tiket dari halaman ini mengembalikan kontak ke mode bot dan mengantrekan satu pesan penutup untuk dikirim bot ke klien.
+- **Tiket**: record tiket dibaca langsung dari tabel `case_tickets` di Supabase project **Chatbot**. Case Manager hanya melihat tiket sesuai kategori akunnya; Super Admin dapat melihat semua tiket, termasuk tiket yang belum terklasifikasi. Menutup tiket dari halaman ini mengembalikan kontak ke mode bot dan mengantrekan satu pesan penutup untuk dikirim bot ke klien.
 - **Booking & Pembayaran**: booking Acuity (via Zapier) + pembayaran yang dicatat manual, bisa dihubungkan ke lead.
 - **Meeting Summary**: summary konsultasi dari **Granola** (via Zapier) masuk otomatis ke lead yang cocok; yang belum cocok masuk inbox "Belum terhubung".
 - **Integrasi**: status & petunjuk setup Zapier (Granola, Acuity) dan sinkron bot.
@@ -107,7 +107,7 @@ Kode dashboard sudah kamu upload ke repo `https://github.com/sumaantara/WA-Chatb
 
 Migrasi dijalankan otomatis saat dashboard start. `npm run db:migrate` juga aman dijalankan manual kapan saja.
 
-Tabel `public.dashboard_users` menyimpan akun Case Manager: username, nama tampilan, password hash, role, permission JSONB, status aktif, versi autentikasi, dan audit waktu/pembuat. Akun `DASHBOARD_USERNAME` tidak disimpan di tabel ini dan selalu menjadi Super Admin. Setelah deploy, login sebagai Super Admin dan buka **Manajemen User** untuk membuat akun, mengatur permission tiket, menonaktifkan akun, atau mereset password. Permission diperiksa di server; menonaktifkan akun atau mereset password akan mencabut sesi aktif user terkait.
+Tabel `public.dashboard_users` menyimpan akun Case Manager: username, nama tampilan, kategori visa, password hash, role, permission JSONB, status aktif, versi autentikasi, dan audit waktu/pembuat. Kategori Case Manager dapat berupa Family Visa atau Working Visa. Chatbot menempatkan `partner-family` ke Family Visa serta kategori kerja yang eksplisit (`working-holiday`, `skilled-migration`, `employer-sponsored`, dan `working-visa-general`) ke Working Visa. Kategori yang ambigu atau belum didukung tetap tanpa kategori untuk ditinjau Super Admin. Akun `DASHBOARD_USERNAME` tidak disimpan di tabel ini dan selalu menjadi Super Admin. Setelah deploy, login sebagai Super Admin dan buka **Manajemen User** untuk membuat akun, mengatur kategori dan permission tiket, menonaktifkan akun, atau mereset password. Permission diperiksa di server; menonaktifkan akun atau mereset password akan mencabut sesi aktif user terkait.
 
 ### Catatan paket gratis Render
 Paket Free Render akan "tidur" (sleep) kalau tidak ada yang akses selama ±15 menit, dan butuh beberapa detik untuk "bangun" lagi saat diakses pertama kali setelah tidur — wajar untuk alat internal, bukan bug. Kalau nanti dirasa mengganggu, tinggal upgrade ke paket berbayar termurah Render (~$7/bulan) supaya selalu online.

@@ -12,6 +12,11 @@ export const PERMISSIONS = [
   { key: "tickets.restore", label: "Pulihkan tiket", description: "Memulihkan tiket dari riwayat hapus." },
 ];
 
+export const CASE_MANAGER_CATEGORIES = [
+  { key: "family_visa", label: "Family Visa" },
+  { key: "working_visa", label: "Working Visa" },
+];
+
 const permissionKeys = new Set(PERMISSIONS.map((permission) => permission.key));
 
 export function normalizePermissions(value) {
@@ -62,7 +67,7 @@ export async function authenticateUser(username, password) {
 
   if (!pool || !username || !password) return null;
   const result = await query(
-    `SELECT id, username, display_name, password_hash, permissions, auth_version
+    `SELECT id, username, display_name, case_manager_category, password_hash, permissions, auth_version
      FROM dashboard_users
      WHERE lower(username) = lower($1)
        AND is_active = true
@@ -76,6 +81,7 @@ export async function authenticateUser(username, password) {
     id: user.id,
     username: user.username,
     displayName: user.display_name,
+    caseManagerCategory: user.case_manager_category,
     role: "case_manager",
     permissions: normalizePermissions(user.permissions),
     authVersion: user.auth_version,
@@ -101,7 +107,7 @@ export async function loadAuthContext(req, res, next) {
   } else if (req.session?.role === "case_manager" && req.session.userId && pool) {
     try {
       const result = await query(
-        `SELECT username, display_name, permissions, is_active, auth_version
+        `SELECT username, display_name, case_manager_category, permissions, is_active, auth_version
          FROM dashboard_users
          WHERE id = $1`,
         [req.session.userId]
@@ -117,6 +123,7 @@ export async function loadAuthContext(req, res, next) {
         id: req.session.userId,
         username: user.username,
         displayName: user.display_name,
+        caseManagerCategory: user.case_manager_category,
         role: "case_manager",
         permissions: normalizePermissions(user.permissions),
         isSuperAdmin: false,
@@ -133,6 +140,7 @@ export async function loadAuthContext(req, res, next) {
 
   res.locals.username = req.auth.username;
   res.locals.displayName = req.auth.displayName;
+  res.locals.caseManagerCategory = req.auth.caseManagerCategory || null;
   res.locals.role = req.auth.role;
   res.locals.isSuperAdmin = req.auth.isSuperAdmin;
   res.locals.permissions = req.auth.permissions;
