@@ -315,7 +315,9 @@ router.get("/tickets", async (req, res, next) => {
     );
     const showDeleted = req.query.view === "deleted";
     const result = await query(
-      `SELECT * FROM case_tickets AS ticket
+      `SELECT ticket.*, bot_contact.name AS bot_contact_name
+       FROM case_tickets AS ticket
+       LEFT JOIN bot_contacts AS bot_contact ON bot_contact.jid = ticket.contact_jid
        ${deletedColumn.rows.length ? (showDeleted ? "WHERE ticket.deleted_at IS NOT NULL" : "WHERE ticket.deleted_at IS NULL") : ""}
        ORDER BY ${deletedColumn.rows.length && showDeleted ? "ticket.deleted_at DESC NULLS LAST," : ""} ticket.id ASC
        LIMIT 300`
@@ -327,6 +329,7 @@ router.get("/tickets", async (req, res, next) => {
       .filter((column) =>
         column !== idColumn &&
         column !== statusColumn &&
+        column !== "bot_contact_name" &&
         !/^(created_at|updated_at|deleted_at|deleted_by|synced_at)$/i.test(column)
       );
     res.render("tickets", {
