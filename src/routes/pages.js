@@ -119,35 +119,41 @@ router.get("/leads", async (req, res, next) => {
     let ticketPageCount = 1;
     let ticketStaleCount = 0;
     let ticketDataError = null;
+    const ticketConditions = [
+      "ticket.insightly_lead_id IS NOT NULL",
+      "ticket.deleted_at IS NULL",
+    ];
+    const ticketParams = [];
+    if (!req.auth.isSuperAdmin) {
+      ticketParams.push(req.auth.caseManagerCategory || null);
+      ticketConditions.push(`ticket.case_manager_category = $${ticketParams.length}`);
+    }
+    const ticketFromSql = `FROM public.case_tickets AS ticket
+      LEFT JOIN public.bot_contacts AS bot_contact ON bot_contact.jid = ticket.contact_jid`;
 
-    if (source === "tickets") {
-      if (!pool) {
-        ticketDataError = "DATABASE_URL belum dikonfigurasi. Data Lead dari tiket tidak dapat dimuat.";
-        sourceLeads = [];
-      } else {
-        const conditions = [
-          "ticket.insightly_lead_id IS NOT NULL",
-          "ticket.deleted_at IS NULL",
-        ];
-        const params = [];
-        if (!req.auth.isSuperAdmin) {
-          params.push(req.auth.caseManagerCategory || null);
-          conditions.push(`ticket.case_manager_category = $${params.length}`);
-        }
-
-        const fromSql = `FROM public.case_tickets AS ticket
-          LEFT JOIN public.bot_contacts AS bot_contact ON bot_contact.jid = ticket.contact_jid`;
-        const baseWhere = `WHERE ${conditions.join(" AND ")}`;
+    if (!pool) {
+      ticketDataError = "DATABASE_URL belum dikonfigurasi. Jumlah Lead yang tertaut ke tiket tidak dapat dimuat.";
+    } else {
+      try {
         const totalResult = await query(
           `SELECT count(DISTINCT ticket.insightly_lead_id)::int AS total
-           ${fromSql}
-           ${baseWhere}`,
-          params
+           ${ticketFromSql}
+           WHERE ${ticketConditions.join(" AND ")}`,
+          ticketParams
         );
         ticketCount = totalResult.rows[0]?.total || 0;
+      } catch (err) {
+        console.error("[dashboard] Gagal menghitung Lead yang tertaut ke tiket:", err);
+        ticketDataError = "Jumlah Lead dari tiket tidak dapat dimuat. Periksa tabel case_tickets dan koneksi database.";
+      }
+    }
 
-        const filteredConditions = [...conditions];
-        const filteredParams = [...params];
+    if (source === "tickets") {
+      if (!pool || ticketDataError) {
+        sourceLeads = [];
+      } else {
+        const filteredConditions = [...ticketConditions];
+        const filteredParams = [...ticketParams];
         if (q) {
           filteredParams.push(`%${q}%`);
           const searchParam = `$${filteredParams.length}`;
@@ -163,7 +169,7 @@ router.get("/leads", async (req, res, next) => {
         const filteredWhere = `WHERE ${filteredConditions.join(" AND ")}`;
         const filteredCountResult = await query(
           `SELECT count(DISTINCT ticket.insightly_lead_id)::int AS total
-           ${fromSql}
+           ${ticketFromSql}
            ${filteredWhere}`,
           filteredParams
         );
@@ -179,7 +185,7 @@ router.get("/leads", async (req, res, next) => {
         const pageParams = [...filteredParams, pageSize, (ticketPage - 1) * pageSize];
         const idResult = await query(
           `SELECT ticket.insightly_lead_id
-           ${fromSql}
+           ${ticketFromSql}
            ${filteredWhere}
            GROUP BY ticket.insightly_lead_id
            ORDER BY MAX(ticket.id) DESC
