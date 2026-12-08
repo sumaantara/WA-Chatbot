@@ -476,18 +476,19 @@ router.get("/tickets", async (req, res, next) => {
         tableError: "DATABASE_URL belum dikonfigurasi. Isi koneksi Supabase di file .env, lalu jalankan npm run db:migrate.",
       });
     }
-    const deletedColumn = await query(
-      `SELECT 1
+    const ticketColumns = await query(
+      `SELECT lower(column_name) AS column_name
        FROM information_schema.columns
        WHERE table_schema = 'public'
          AND table_name = 'case_tickets'
-         AND lower(column_name) = 'deleted_at'
-       LIMIT 1`
+         AND lower(column_name) IN ('created_at', 'deleted_at')`
     );
+    const hasCreatedAtColumn = ticketColumns.rows.some((column) => column.column_name === "created_at");
+    const hasDeletedAtColumn = ticketColumns.rows.some((column) => column.column_name === "deleted_at");
     const showDeleted = req.query.view === "deleted";
     const filters = [];
     const params = [];
-    if (deletedColumn.rows.length) {
+    if (hasDeletedAtColumn) {
       filters.push(showDeleted ? "ticket.deleted_at IS NOT NULL" : "ticket.deleted_at IS NULL");
     }
     if (!req.auth.isSuperAdmin) {
@@ -499,7 +500,13 @@ router.get("/tickets", async (req, res, next) => {
        FROM case_tickets AS ticket
        LEFT JOIN bot_contacts AS bot_contact ON bot_contact.jid = ticket.contact_jid
        ${filters.length ? `WHERE ${filters.join(" AND ")}` : ""}
-       ORDER BY ${deletedColumn.rows.length && showDeleted ? "ticket.deleted_at DESC NULLS LAST," : ""} ticket.id ASC
+       ORDER BY ${
+         [
+           hasDeletedAtColumn && showDeleted ? "ticket.deleted_at DESC NULLS LAST" : null,
+           hasCreatedAtColumn ? "ticket.created_at DESC NULLS LAST" : null,
+           "ticket.id DESC",
+         ].filter(Boolean).join(", ")
+       }
        LIMIT 300`,
       params
     );
