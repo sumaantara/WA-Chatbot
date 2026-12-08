@@ -194,7 +194,32 @@ table.table { width: 100%; border-collapse: collapse; }
 .ticket-table .ticket-number-column, .ticket-table .ticket-number-cell { width: 64px; text-align: center; }
 .ticket-table .ticket-status-cell { width: 88px; }
 .ticket-table .ticket-actions-column, .ticket-table .ticket-actions-cell { width: 220px; text-align: right; }
-.ticket-row-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.ticket-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.ticket-action-menu { position: relative; flex: none; }
+.ticket-action-menu > summary {
+  display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--border-strong);
+  border-radius: 8px; color: var(--text-2); cursor: pointer; font-size: 22px; font-weight: 700; line-height: 1;
+  list-style: none;
+}
+.ticket-action-menu > summary::-webkit-details-marker { display: none; }
+.ticket-action-menu > summary::marker { content: ""; }
+.ticket-action-menu > summary:hover, .ticket-action-menu[open] > summary {
+  border-color: var(--primary); background: var(--primary-soft); color: var(--primary);
+}
+.ticket-action-menu > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ticket-action-menu-panel {
+  position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; min-width: 190px; padding: 5px;
+  border: 1px solid var(--border); border-radius: 9px; background: var(--surface);
+  box-shadow: 0 8px 24px rgba(15, 27, 45, 0.16);
+}
+.ticket-action-menu-panel form { margin: 0; }
+.ticket-action-menu-item {
+  display: block; width: 100%; padding: 9px 10px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--text); cursor: pointer; font: inherit; font-size: 13px; text-align: left; white-space: nowrap;
+}
+.ticket-action-menu-item:hover, .ticket-action-menu-item:focus-visible { background: var(--surface-2); color: var(--primary); outline: none; }
+.ticket-action-menu-item.is-danger { color: var(--red); }
+.ticket-action-menu-item.is-danger:hover, .ticket-action-menu-item.is-danger:focus-visible { background: var(--red-soft); color: var(--red); }
 .ticket-table .ticket-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ticket-table .ticket-value.ticket-full-value { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
 .ticket-expand-button { display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; height: auto; width: auto; line-height: 1.3; }

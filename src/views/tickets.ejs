@@ -98,6 +98,12 @@
           <% tickets.forEach(function (ticket, rowIndex) {
             const detailId = 'ticket-details-' + rowIndex;
             const rowNumber = rowIndex + 1;
+            const hasMenuActions = (showDeleted && can('tickets.restore')) ||
+              (!showDeleted && (
+                (editableColumns.length && can('tickets.edit')) ||
+                can('tickets.soft_delete') ||
+                can('tickets.view')
+              ));
           %>
             <tr
               class="ticket-row"
@@ -157,30 +163,39 @@
                       aria-controls="<%= detailId %>"
                     ><span class="ticket-expand-label">Lihat detail</span><span class="ticket-expand-chevron" aria-hidden="true"></span></button>
                   <% } %>
-                  <% if (showDeleted && can('tickets.restore')) { %>
-                    <button
-                      class="btn btn-success btn-sm ticket-restore-button"
-                      type="button"
-                      data-ticket-id="<%= String(ticket[idColumn]) %>"
-                    >Pulihkan</button>
-                  <% } else if (!showDeleted && editableColumns.length && can('tickets.edit')) { %>
-                    <button
-                      class="btn btn-ghost btn-sm ticket-edit-button"
-                      type="button"
-                      data-ticket-id="<%= String(ticket[idColumn]) %>"
-                    >Edit</button>
-                  <% } %>
-                  <% if (!showDeleted && can('tickets.soft_delete')) { %>
-                    <button
-                      class="btn btn-danger btn-sm ticket-delete-button"
-                      type="button"
-                      data-ticket-id="<%= String(ticket[idColumn]) %>"
-                    >Hapus</button>
-                  <% } %>
-                  <% if (!showDeleted && can('tickets.view')) { %>
-                    <form method="post" action="/tickets/<%= encodeURIComponent(String(ticket[idColumn])) %>/import-insightly" onsubmit="return confirm('Kirim data tiket ini ke Insightly? Lead klien yang cocok akan diperbarui; jika belum ada, Lead baru dibuat.')">
-                      <button class="btn btn-primary btn-sm" type="submit"><%= ticket[leadIdColumn] ? 'Perbarui Insightly' : 'Kirim ke Insightly' %></button>
-                    </form>
+                  <% if (hasMenuActions) { %>
+                    <details class="ticket-action-menu">
+                      <summary aria-label="Aksi lainnya" title="Aksi lainnya"><span aria-hidden="true">⋮</span></summary>
+                      <div class="ticket-action-menu-panel">
+                        <% if (showDeleted && can('tickets.restore')) { %>
+                          <button
+                            class="ticket-action-menu-item ticket-restore-button"
+                            type="button"
+                            data-ticket-id="<%= String(ticket[idColumn]) %>"
+                          >Pulihkan</button>
+                        <% } else { %>
+                          <% if (editableColumns.length && can('tickets.edit')) { %>
+                            <button
+                              class="ticket-action-menu-item ticket-edit-button"
+                              type="button"
+                              data-ticket-id="<%= String(ticket[idColumn]) %>"
+                            >Edit</button>
+                          <% } %>
+                          <% if (can('tickets.view')) { %>
+                            <form method="post" action="/tickets/<%= encodeURIComponent(String(ticket[idColumn])) %>/import-insightly" onsubmit="return confirm('Kirim data tiket ini ke Insightly? Lead klien yang cocok akan diperbarui; jika belum ada, Lead baru dibuat.')">
+                              <button class="ticket-action-menu-item" type="submit"><%= ticket[leadIdColumn] ? 'Perbarui Insightly' : 'Kirim ke Insightly' %></button>
+                            </form>
+                          <% } %>
+                          <% if (can('tickets.soft_delete')) { %>
+                            <button
+                              class="ticket-action-menu-item is-danger ticket-delete-button"
+                              type="button"
+                              data-ticket-id="<%= String(ticket[idColumn]) %>"
+                            >Hapus</button>
+                          <% } %>
+                        <% } %>
+                      </div>
+                    </details>
                   <% } %>
                 </div>
               </td>
@@ -365,6 +380,15 @@
     }
 
     document.addEventListener('click', function (event) {
+      document.querySelectorAll('.ticket-action-menu[open]').forEach(function (menu) {
+        if (!menu.contains(event.target)) menu.open = false;
+      });
+      const menuItem = event.target.closest('.ticket-action-menu-item');
+      if (menuItem) {
+        const menu = menuItem.closest('.ticket-action-menu');
+        if (menu) menu.open = false;
+      }
+
       const expandButton = event.target.closest('.ticket-expand-button');
       if (expandButton) {
         const expanded = expandButton.getAttribute('aria-expanded') === 'true';
