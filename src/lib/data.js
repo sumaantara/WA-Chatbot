@@ -49,6 +49,54 @@ function bookingMatchesLead(b, lead) {
   return Boolean(bp && lead.phoneKey && bp === lead.phoneKey);
 }
 
+export function enrichDashboardLeads(rawLeads, { contacts, bookings, summaries }) {
+  const contactByLead = new Map();
+  const contactByEmail = new Map();
+  for (const contact of contacts) {
+    if (contact.insightly_lead_id) contactByLead.set(String(contact.insightly_lead_id), contact);
+    const email = normEmail(contact.email);
+    if (email) contactByEmail.set(email, contact);
+  }
+
+  const leads = rawLeads.map((raw) => {
+    const parsed = parseLeadDescription(raw.LEAD_DESCRIPTION);
+    const lead = {
+      id: String(raw.LEAD_ID),
+      name: leadName(raw),
+      email: raw.EMAIL || null,
+      phone: raw.PHONE || null,
+      emailKey: normEmail(raw.EMAIL),
+      phoneKey: normPhone(raw.PHONE),
+      createdAt: raw.DATE_CREATED_UTC,
+      visa: visaLabel(parsed.visaCategory),
+      raw,
+    };
+    lead.contact = contactByLead.get(lead.id) || (lead.emailKey && contactByEmail.get(lead.emailKey)) || null;
+    if (!lead.visa && lead.contact?.visa_category) lead.visa = visaLabel(lead.contact.visa_category);
+    lead.bookings = bookings.filter((booking) => bookingMatchesLead(booking, lead));
+    const activeBookings = lead.bookings.filter((booking) => !booking.canceled);
+    const paidBookings = activeBookings.filter((booking) => booking.paid);
+    lead.paid = paidBookings.length > 0;
+    lead.paidAt = paidBookings.length
+      ? paidBookings.map((booking) => toDate(booking.created_at)).sort((a, b) => a - b)[0]
+      : null;
+    lead.amountPaid = paidBookings.reduce(
+      (sum, booking) => sum + Number(booking.amount_paid > 0 ? booking.amount_paid : booking.price ?? 0),
+      0
+    );
+    lead.currency = paidBookings[0]?.currency || null;
+    lead.nextAppointment = activeBookings
+      .map((booking) => toDate(booking.appointment_at))
+      .filter((date) => date && date > new Date())
+      .sort((a, b) => a - b)[0] || null;
+    lead.summaries = summaries.filter((summary) => summary.insightly_lead_id && String(summary.insightly_lead_id) === lead.id);
+    lead.stage = lead.summaries.length ? "summary" : lead.paid ? "paid" : activeBookings.length ? "booked" : "lead";
+    return lead;
+  });
+  leads.sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0));
+  return leads;
+}
+
 /**
  * Ambil semua data & gabungkan per lead. Dipanggil oleh halaman Ringkasan,
  * Leads, Booking, dan Meeting Summary.
@@ -67,47 +115,7 @@ export async function loadDashboardData({ forceRefresh = false } = {}) {
   const bookings = bookingsRes.rows;
   const summaries = summariesRes.rows;
 
-  const contactByLead = new Map();
-  const contactByEmail = new Map();
-  for (const c of contacts) {
-    if (c.insightly_lead_id) contactByLead.set(String(c.insightly_lead_id), c);
-    const e = normEmail(c.email);
-    if (e) contactByEmail.set(e, c);
-  }
-
-  const leads = leadRes.leads.map((l) => {
-    const parsed = parseLeadDescription(l.LEAD_DESCRIPTION);
-    const lead = {
-      id: String(l.LEAD_ID),
-      name: leadName(l),
-      email: l.EMAIL || null,
-      phone: l.PHONE || null,
-      emailKey: normEmail(l.EMAIL),
-      phoneKey: normPhone(l.PHONE),
-      createdAt: l.DATE_CREATED_UTC,
-      visa: visaLabel(parsed.visaCategory),
-      raw: l,
-    };
-    lead.contact = contactByLead.get(lead.id) || (lead.emailKey && contactByEmail.get(lead.emailKey)) || null;
-    if (!lead.visa && lead.contact?.visa_category) lead.visa = visaLabel(lead.contact.visa_category);
-    lead.bookings = bookings.filter((b) => bookingMatchesLead(b, lead));
-    const activeBookings = lead.bookings.filter((b) => !b.canceled);
-    const paidBookings = activeBookings.filter((b) => b.paid);
-    lead.paid = paidBookings.length > 0;
-    lead.paidAt = paidBookings.length
-      ? paidBookings.map((b) => toDate(b.created_at)).sort((a, b) => a - b)[0]
-      : null;
-    lead.amountPaid = paidBookings.reduce((sum, b) => sum + Number(b.amount_paid > 0 ? b.amount_paid : b.price ?? 0), 0);
-    lead.currency = paidBookings[0]?.currency || null;
-    lead.nextAppointment = activeBookings
-      .map((b) => toDate(b.appointment_at))
-      .filter((d) => d && d > new Date())
-      .sort((a, b) => a - b)[0] || null;
-    lead.summaries = summaries.filter((s) => s.insightly_lead_id && String(s.insightly_lead_id) === lead.id);
-    lead.stage = lead.summaries.length ? "summary" : lead.paid ? "paid" : activeBookings.length ? "booked" : "lead";
-    return lead;
-  });
-  leads.sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0));
+  const leads = enrichDashboardLeads(leadRes.leads, { contacts, bookings, summaries });
 
   const matchedBookingIds = new Set(leads.flatMap((l) => l.bookings.map((b) => b.id)));
   const unmatchedBookings = bookings.filter((b) => !matchedBookingIds.has(b.id));

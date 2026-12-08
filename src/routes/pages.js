@@ -1,7 +1,7 @@
 import express from "express";
 import { getLeadById, deleteLead, importCaseTicketToInsightly, parseLeadDescription } from "../lib/insightly.js";
 import { query, pool } from "../lib/db.js";
-import { loadDashboardData, computeMetrics, PERIODS } from "../lib/data.js";
+import { enrichDashboardLeads, loadDashboardData, computeMetrics, PERIODS } from "../lib/data.js";
 import { renderMarkdown } from "../lib/markdown.js";
 import { normEmail, normPhone } from "../lib/match.js";
 import { visaLabel } from "../lib/format.js";
@@ -109,18 +109,124 @@ router.get("/", async (req, res, next) => {
 router.get("/leads", async (req, res, next) => {
   try {
     const data = await loadDashboardData({ forceRefresh: req.query.refresh === "1" });
-    const stage = STAGES[req.query.stage] ? req.query.stage : "all";
+    const source = req.query.source === "tickets" ? "tickets" : "whatsapp";
+    const stage = source === "whatsapp" && STAGES[req.query.stage] ? req.query.stage : "all";
     const q = (req.query.q || "").trim().toLowerCase();
-    const counts = { all: data.leads.length };
-    for (const key of Object.keys(STAGES).filter((k) => k !== "all")) {
-      counts[key] = data.leads.filter((l) => matchesStage(l, key)).length;
+    let sourceLeads = data.leads;
+    let ticketCount = 0;
+    let ticketFilteredCount = 0;
+    let ticketPage = 1;
+    let ticketPageCount = 1;
+    let ticketStaleCount = 0;
+    let ticketDataError = null;
+
+    if (source === "tickets") {
+      if (!pool) {
+        ticketDataError = "DATABASE_URL belum dikonfigurasi. Data Lead dari tiket tidak dapat dimuat.";
+        sourceLeads = [];
+      } else {
+        const conditions = [
+          "ticket.insightly_lead_id IS NOT NULL",
+          "ticket.deleted_at IS NULL",
+        ];
+        const params = [];
+        if (!req.auth.isSuperAdmin) {
+          params.push(req.auth.caseManagerCategory || null);
+          conditions.push(`ticket.case_manager_category = $${params.length}`);
+        }
+
+        const fromSql = `FROM public.case_tickets AS ticket
+          LEFT JOIN public.bot_contacts AS bot_contact ON bot_contact.jid = ticket.contact_jid`;
+        const baseWhere = `WHERE ${conditions.join(" AND ")}`;
+        const totalResult = await query(
+          `SELECT count(DISTINCT ticket.insightly_lead_id)::int AS total
+           ${fromSql}
+           ${baseWhere}`,
+          params
+        );
+        ticketCount = totalResult.rows[0]?.total || 0;
+
+        const filteredConditions = [...conditions];
+        const filteredParams = [...params];
+        if (q) {
+          filteredParams.push(`%${q}%`);
+          const searchParam = `$${filteredParams.length}`;
+          filteredConditions.push(`(
+            COALESCE(bot_contact.name, '') ILIKE ${searchParam}
+            OR COALESCE(bot_contact.email, '') ILIKE ${searchParam}
+            OR COALESCE(bot_contact.phone, '') ILIKE ${searchParam}
+            OR COALESCE(ticket.ticket_code::text, '') ILIKE ${searchParam}
+            OR ticket.id::text ILIKE ${searchParam}
+            OR ticket.insightly_lead_id::text ILIKE ${searchParam}
+          )`);
+        }
+        const filteredWhere = `WHERE ${filteredConditions.join(" AND ")}`;
+        const filteredCountResult = await query(
+          `SELECT count(DISTINCT ticket.insightly_lead_id)::int AS total
+           ${fromSql}
+           ${filteredWhere}`,
+          filteredParams
+        );
+        ticketFilteredCount = filteredCountResult.rows[0]?.total || 0;
+
+        const pageSize = 25;
+        const requestedPage = Number.parseInt(req.query.page, 10);
+        ticketPageCount = Math.max(1, Math.ceil(ticketFilteredCount / pageSize));
+        ticketPage = Number.isInteger(requestedPage) && requestedPage > 0
+          ? Math.min(requestedPage, ticketPageCount)
+          : 1;
+
+        const pageParams = [...filteredParams, pageSize, (ticketPage - 1) * pageSize];
+        const idResult = await query(
+          `SELECT ticket.insightly_lead_id
+           ${fromSql}
+           ${filteredWhere}
+           GROUP BY ticket.insightly_lead_id
+           ORDER BY MAX(ticket.id) DESC
+           LIMIT $${pageParams.length - 1} OFFSET $${pageParams.length}`,
+          pageParams
+        );
+
+        const knownLeads = new Map(data.leads.map((lead) => [lead.id, lead.raw]));
+        const rawLeads = [];
+        for (const row of idResult.rows) {
+          const leadId = String(row.insightly_lead_id);
+          const rawLead = knownLeads.get(leadId) || await getLeadById(leadId);
+          if (rawLead) rawLeads.push(rawLead);
+          else ticketStaleCount += 1;
+        }
+        sourceLeads = enrichDashboardLeads(rawLeads, data);
+      }
     }
-    const leads = data.leads.filter((l) => {
+
+    const counts = { all: sourceLeads.length };
+    for (const key of Object.keys(STAGES).filter((k) => k !== "all")) {
+      counts[key] = sourceLeads.filter((l) => matchesStage(l, key)).length;
+    }
+    const leads = sourceLeads.filter((l) => {
+      if (source === "tickets") return true;
       if (!matchesStage(l, stage)) return false;
       if (!q) return true;
       return `${l.name} ${l.email || ""} ${l.phone || ""} ${l.visa || ""}`.toLowerCase().includes(q);
     });
-    res.render("leads", { active: "leads", title: "Leads", data, leads, stage, stages: STAGES, counts, q: req.query.q || "" });
+    res.render("leads", {
+      active: "leads",
+      title: "Leads",
+      data,
+      leads,
+      source,
+      sourceCounts: { whatsapp: data.leads.length, tickets: ticketCount },
+      ticketCount,
+      ticketFilteredCount,
+      ticketPage,
+      ticketPageCount,
+      ticketStaleCount,
+      ticketDataError,
+      stage,
+      stages: STAGES,
+      counts,
+      q: req.query.q || "",
+    });
   } catch (err) {
     next(err);
   }
