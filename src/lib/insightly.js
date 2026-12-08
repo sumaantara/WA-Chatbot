@@ -240,6 +240,175 @@ export async function deleteLead(leadId) {
   }
 }
 
+async function searchLead(fieldName, fieldValue, matches) {
+  const url = `${apiBase()}/Leads/Search?field_name=${encodeURIComponent(fieldName)}&field_value=${encodeURIComponent(fieldValue)}&top=100`;
+  const res = await throttledFetch(url, { headers: authHeader() });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Insightly API error (HTTP ${res.status}): ${body.slice(0, 300)}`);
+  }
+  const leads = await res.json();
+  return Array.isArray(leads) ? leads.find(matches) || null : null;
+}
+
+function caseTicketDescription(ticket, includeSummary = true) {
+  const ticketCode = String(ticket.ticket_code || ticket.id);
+  const startMarker = `[Case Ticket: ${ticketCode}]`;
+  const endMarker = `[/Case Ticket: ${ticketCode}]`;
+  const lines = [
+    startMarker,
+    `Ticket code: ${ticketCode}`,
+    ticket.case_manager_category && `Case manager category: ${ticket.case_manager_category}`,
+    ticket.status && `Status: ${ticket.status}`,
+    ticket.visa_category && `Visa category: ${ticket.visa_category}`,
+    ticket.complexity_reason && `Complexity reason: ${ticket.complexity_reason}`,
+    includeSummary && ticket.case_summary && `Case summary: ${ticket.case_summary}`,
+    endMarker,
+  ].filter(Boolean);
+  return { startMarker, endMarker, block: lines.join("\n") };
+}
+
+function mergeCaseTicketDescription(description, ticket) {
+  const current = String(description || "");
+  const { startMarker, endMarker, block } = caseTicketDescription(ticket);
+  const start = current.indexOf(startMarker);
+  if (start >= 0) {
+    const end = current.indexOf(endMarker, start);
+    if (end >= 0) {
+      const outsideBlock = `${current.slice(0, start)}${current.slice(end + endMarker.length)}`;
+      const summaryAlreadyOutside = ticket.case_summary &&
+        outsideBlock.includes(String(ticket.case_summary).trim());
+      const updatedBlock = caseTicketDescription(ticket, !summaryAlreadyOutside).block;
+      return `${current.slice(0, start)}${updatedBlock}${current.slice(end + endMarker.length)}`.trim();
+    }
+  }
+  const summaryAlreadyPresent = ticket.case_summary &&
+    current.includes(String(ticket.case_summary).trim());
+  const newBlock = summaryAlreadyPresent
+    ? caseTicketDescription(ticket, false).block
+    : block;
+  return [current.trim(), newBlock].filter(Boolean).join("\n\n");
+}
+
+function hasCaseTicketBlock(description) {
+  const current = String(description || "");
+  let searchFrom = 0;
+  while (true) {
+    const start = current.indexOf("[Case Ticket:", searchFrom);
+    if (start < 0) return false;
+    const markerEnd = current.indexOf("]", start);
+    if (markerEnd < 0) return false;
+    const ticketCode = current.slice(start + "[Case Ticket:".length, markerEnd).trim();
+    if (ticketCode && current.includes(`[/Case Ticket: ${ticketCode}]`, markerEnd)) return true;
+    searchFrom = markerEnd + 1;
+  }
+}
+
+function hasCaseTicketBlockForTicket(description, ticket) {
+  const current = String(description || "");
+  const { startMarker, endMarker } = caseTicketDescription(ticket);
+  const start = current.indexOf(startMarker);
+  return start >= 0 && current.indexOf(endMarker, start + startMarker.length) >= 0;
+}
+
+async function updateLeadDescription(leadId, description) {
+  const numericLeadId = Number(leadId);
+  if (!Number.isSafeInteger(numericLeadId)) {
+    throw new Error("ID Lead Insightly tidak valid untuk diperbarui.");
+  }
+  const res = await throttledFetch(`${apiBase()}/Leads/${encodeURIComponent(leadId)}`, {
+    method: "PUT",
+    headers: { ...authHeader(), "Content-Type": "application/json" },
+    body: JSON.stringify({ LEAD_ID: numericLeadId, LEAD_DESCRIPTION: description }),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Insightly API error (HTTP ${res.status}): ${body.slice(0, 300)}`);
+  }
+}
+
+async function createLeadFromCaseTicket(ticket, description) {
+  const contactName = String(ticket.bot_contact_name || "").trim();
+  const nameParts = contactName.split(/\s+/).filter(Boolean);
+  const lastName = nameParts.length ? nameParts.pop() : `Ticket ${ticket.ticket_code || ticket.id}`;
+  const payload = {
+    LAST_NAME: lastName,
+    LEAD_DESCRIPTION: description,
+  };
+  if (nameParts.length) payload.FIRST_NAME = nameParts.join(" ");
+  if (ticket.bot_contact_email) payload.EMAIL = ticket.bot_contact_email;
+  if (ticket.bot_contact_phone) payload.PHONE = ticket.bot_contact_phone;
+
+  const res = await throttledFetch(`${apiBase()}/Leads`, {
+    method: "POST",
+    headers: { ...authHeader(), "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Insightly API error (HTTP ${res.status}): ${body.slice(0, 300)}`);
+  }
+  const lead = await res.json();
+  if (!lead?.LEAD_ID) {
+    throw new Error("Insightly berhasil menerima Lead tetapi tidak mengembalikan LEAD_ID.");
+  }
+  return String(lead.LEAD_ID);
+}
+
+export async function importCaseTicketToInsightly(ticket) {
+  if (!isInsightlyConfigured()) {
+    throw new Error("INSIGHTLY_API_KEY/INSIGHTLY_POD belum diisi di .env");
+  }
+
+  let lead = null;
+  let linkedToThisTicket = false;
+  if (ticket.insightly_lead_id) {
+    lead = await getLeadById(ticket.insightly_lead_id);
+    linkedToThisTicket = Boolean(lead);
+  }
+  if (!lead && ticket.contact_insightly_lead_id) {
+    lead = await getLeadById(ticket.contact_insightly_lead_id);
+  }
+
+  const email = String(ticket.bot_contact_email || "").trim().toLowerCase();
+  if (!lead && email) {
+    lead = await searchLead(
+      "EMAIL",
+      ticket.bot_contact_email,
+      (candidate) => String(candidate.EMAIL || "").trim().toLowerCase() === email
+    );
+  }
+
+  const phone = String(ticket.bot_contact_phone || "").replace(/\D/g, "");
+  if (!lead && phone) {
+    lead = await searchLead(
+      "PHONE",
+      ticket.bot_contact_phone,
+      (candidate) => String(candidate.PHONE || "").replace(/\D/g, "") === phone
+    );
+  }
+
+  if (
+    lead &&
+    !linkedToThisTicket &&
+    !hasCaseTicketBlockForTicket(lead.LEAD_DESCRIPTION, ticket) &&
+    hasCaseTicketBlock(lead.LEAD_DESCRIPTION)
+  ) {
+    return { leadId: await createLeadFromCaseTicket(ticket, caseTicketDescription(ticket).block), action: "created" };
+  }
+
+  const description = mergeCaseTicketDescription(lead?.LEAD_DESCRIPTION, ticket);
+  if (!lead) {
+    return { leadId: await createLeadFromCaseTicket(ticket, description), action: "created" };
+  }
+
+  if (description !== String(lead.LEAD_DESCRIPTION || "").trim()) {
+    await updateLeadDescription(lead.LEAD_ID, description);
+    return { leadId: String(lead.LEAD_ID), action: "updated" };
+  }
+  return { leadId: String(lead.LEAD_ID), action: "unchanged" };
+}
+
 /**
  * Pecah LEAD_DESCRIPTION (yang diisi bot WA, lihat wa-chatbot/src/insightly.js)
  * jadi { visaCategory, summaryBody } supaya tampilan dashboard lebih rapi

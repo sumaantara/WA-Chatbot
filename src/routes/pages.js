@@ -1,5 +1,5 @@
 import express from "express";
-import { getLeadById, deleteLead, parseLeadDescription } from "../lib/insightly.js";
+import { getLeadById, deleteLead, importCaseTicketToInsightly, parseLeadDescription } from "../lib/insightly.js";
 import { query, pool } from "../lib/db.js";
 import { loadDashboardData, computeMetrics, PERIODS } from "../lib/data.js";
 import { renderMarkdown } from "../lib/markdown.js";
@@ -28,6 +28,7 @@ function permissionForRequest(req) {
     if (req.method !== "POST") return null;
     if (path.endsWith("/status")) return "tickets.change_status";
     if (path.endsWith("/edit")) return "tickets.edit";
+    if (path.endsWith("/import-insightly")) return "tickets.view";
     if (path.endsWith("/delete")) return "tickets.soft_delete";
     if (path.endsWith("/restore")) return "tickets.restore";
   }
@@ -359,6 +360,7 @@ router.get("/tickets", async (req, res, next) => {
         columns: [],
         editableColumns: [],
         showDeleted: req.query.view === "deleted",
+        saved: flash(req),
         tableError: "DATABASE_URL belum dikonfigurasi. Isi koneksi Supabase di file .env, lalu jalankan npm run db:migrate.",
       });
     }
@@ -407,6 +409,7 @@ router.get("/tickets", async (req, res, next) => {
       columns: result.fields.map((field) => field.name),
       editableColumns,
       showDeleted,
+      saved: flash(req),
       tableError: null,
     });
   } catch (err) {
@@ -416,10 +419,74 @@ router.get("/tickets", async (req, res, next) => {
         title: "Tiket",
         tickets: [],
         columns: [],
+        saved: flash(req),
         tableError: "Tabel case_tickets belum tersedia di schema public database Supabase Chatbot.",
       });
     }
     next(err);
+  }
+});
+
+router.post("/tickets/:id/import-insightly", async (req, res) => {
+  const wantsJson = (req.get("accept") || "").includes("application/json");
+  try {
+    if (!pool) {
+      const error = "DATABASE_URL belum dikonfigurasi. Impor ke Insightly tidak dapat dijalankan.";
+      if (wantsJson) return res.status(503).json({ ok: false, error });
+      return res.status(503).render("error", { active: "tickets", title: "Database belum dikonfigurasi", message: error });
+    }
+
+    const params = [req.params.id];
+    let ticketScope = "";
+    if (!req.auth.isSuperAdmin) {
+      params.push(req.auth.caseManagerCategory || null);
+      ticketScope = `AND ticket.case_manager_category = $${params.length}`;
+    }
+    const { rows } = await query(
+      `SELECT ticket.*,
+              bot_contact.name AS bot_contact_name,
+              bot_contact.email AS bot_contact_email,
+              bot_contact.phone AS bot_contact_phone,
+              bot_contact.insightly_lead_id AS contact_insightly_lead_id
+       FROM case_tickets AS ticket
+       LEFT JOIN bot_contacts AS bot_contact ON bot_contact.jid = ticket.contact_jid
+       WHERE ticket.id = $1
+         AND ticket.deleted_at IS NULL
+         ${ticketScope}
+       LIMIT 1`,
+      params
+    );
+    const ticket = rows[0];
+    if (!ticket) {
+      const error = `Tiket #${req.params.id} tidak ditemukan.`;
+      if (wantsJson) return res.status(404).json({ ok: false, error });
+      return res.status(404).render("error", { active: "tickets", title: "Tiket tidak ditemukan", message: error });
+    }
+
+    const result = await importCaseTicketToInsightly(ticket);
+    await query(
+      "UPDATE case_tickets SET insightly_lead_id = $1 WHERE id = $2",
+      [result.leadId, ticket.id]
+    );
+
+    if (wantsJson) return res.json({ ok: true, ...result });
+    const saved = result.action === "created"
+      ? "insightly-created"
+      : result.action === "unchanged"
+        ? "insightly-unchanged"
+        : "insightly-updated";
+    res.redirect(`/tickets?saved=${saved}`);
+  } catch (err) {
+    console.error("[dashboard] Gagal mengirim tiket ke Insightly:", err);
+    const statusCode = err.message === "INSIGHTLY_API_KEY/INSIGHTLY_POD belum diisi di .env"
+      ? 503
+      : err.message?.startsWith("Insightly API error") ? 502 : 500;
+    if (wantsJson) return res.status(statusCode).json({ ok: false, error: err.message || "Gagal mengirim tiket ke Insightly." });
+    res.status(statusCode).render("error", {
+      active: "tickets",
+      title: "Impor ke Insightly gagal",
+      message: err.message || "Gagal mengirim tiket ke Insightly.",
+    });
   }
 });
 

@@ -148,6 +148,7 @@ BEGIN
     ALTER TABLE case_tickets ADD COLUMN IF NOT EXISTS case_manager_category TEXT;
     ALTER TABLE case_tickets ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
     ALTER TABLE case_tickets ADD COLUMN IF NOT EXISTS deleted_by TEXT;
+    ALTER TABLE case_tickets ADD COLUMN IF NOT EXISTS insightly_lead_id BIGINT;
     CREATE INDEX IF NOT EXISTS idx_case_tickets_case_manager_category
       ON case_tickets (case_manager_category);
     CREATE INDEX IF NOT EXISTS idx_case_tickets_deleted_at

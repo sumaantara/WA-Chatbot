@@ -51,9 +51,17 @@
 <div class="card">
   <% if (tableError) { %>
     <div class="alert alert-error"><%- icon('database') %><div><%= tableError %></div></div>
-  <% } else if (!tickets.length) { %>
-    <div class="empty"><%- icon('inbox', 30) %><strong>Belum ada tiket</strong>Record dari tabel <span class="mono">case_tickets</span> akan tampil di sini.</div>
   <% } else { %>
+    <% if (saved === 'insightly-created') { %>
+      <div class="alert alert-success"><%- icon('check') %><div>Lead baru berhasil dibuat di Insightly dari data tiket.</div></div>
+    <% } else if (saved === 'insightly-updated') { %>
+      <div class="alert alert-success"><%- icon('check') %><div>Lead di Insightly berhasil diperbarui dengan ringkasan tiket.</div></div>
+    <% } else if (saved === 'insightly-unchanged') { %>
+      <div class="alert alert-success"><%- icon('check') %><div>Lead klien sudah terhubung di Insightly dan ringkasan tiket sudah tercatat.</div></div>
+    <% } %>
+    <% if (!tickets.length) { %>
+    <div class="empty"><%- icon('inbox', 30) %><strong>Belum ada tiket</strong>Record dari tabel <span class="mono">case_tickets</span> akan tampil di sini.</div>
+    <% } else { %>
     <% if (!statusColumn) { %>
       <div class="alert alert-warn"><%- icon('alert') %><div>Tabel <span class="mono">case_tickets</span> belum memiliki kolom <span class="mono">status</span>, jadi status tidak bisa diubah dari dashboard.</div></div>
     <% } %>
@@ -169,6 +177,11 @@
                       data-ticket-id="<%= String(ticket[idColumn]) %>"
                     >Hapus</button>
                   <% } %>
+                  <% if (!showDeleted && can('tickets.view')) { %>
+                    <form method="post" action="/tickets/<%= encodeURIComponent(String(ticket[idColumn])) %>/import-insightly" onsubmit="return confirm('Kirim data tiket ini ke Insightly? Lead klien yang cocok akan diperbarui; jika belum ada, Lead baru dibuat.')">
+                      <button class="btn btn-primary btn-sm" type="submit"><%= ticket[leadIdColumn] ? 'Perbarui Insightly' : 'Kirim ke Insightly' %></button>
+                    </form>
+                  <% } %>
                 </div>
               </td>
             </tr>
@@ -234,6 +247,7 @@
     </div>
     <% if (tickets.length === 300) { %>
       <p class="small muted ticket-limit-note">Pencarian dan filter berlaku pada maksimal 300 tiket yang dimuat.</p>
+    <% } %>
     <% } %>
   <% } %>
 </div>
