@@ -1,9 +1,9 @@
 <%- include('partials/top') %>
-<div class="page-head">
+<div class="page-head leads-page-head">
   <div>
     <h1>Leads</h1>
     <% if (source === 'tickets') { %>
-      <p>Lead Insightly yang tertaut ke tiket. Data Lead dimuat dari Insightly dan status booking/pembayaran dari dashboard.</p>
+      <p>Lead Insightly yang terhubung ke tiket, beserta status booking dan pembayaran.</p>
     <% } else { %>
       <p>Lead dari bot WhatsApp di Insightly, lengkap dengan status booking, pembayaran, dan meeting summary.</p>
     <% } %>
@@ -22,15 +22,21 @@
 <% } %>
 
 <div class="card">
-  <div class="tabs">
-    <a class="<%= source === 'whatsapp' ? 'on' : '' %>" href="/leads?source=whatsapp">Bot WhatsApp<span class="count"><%= sourceCounts.whatsapp %></span></a>
-    <a class="<%= source === 'tickets' ? 'on' : '' %>" href="/leads?source=tickets">Dari Tiket<span class="count"><%= sourceCounts.tickets %></span></a>
+  <div class="lead-source-filter">
+    <div class="lead-filter-label">Sumber Lead</div>
+    <nav class="lead-source-options" aria-label="Filter sumber lead">
+      <a class="<%= source === 'whatsapp' ? 'on' : '' %>" href="/leads?source=whatsapp">Bot WhatsApp<span class="lead-source-count"><%= sourceCounts.whatsapp %></span></a>
+      <a class="<%= source === 'tickets' ? 'on' : '' %>" href="/leads?source=tickets">Dari Tiket<span class="lead-source-count"><%= sourceCounts.tickets %></span></a>
+    </nav>
   </div>
   <% if (source === 'whatsapp') { %>
-    <div class="tabs">
+    <div class="lead-stage-filter">
+      <div class="lead-filter-label">Tahap Funnel <span class="lead-filter-context">Bot WhatsApp</span></div>
+      <nav class="lead-stage-options" aria-label="Filter tahap lead">
       <% Object.entries(stages).forEach(function ([key, label]) { %>
         <a class="<%= stage === key ? 'on' : '' %>" href="/leads?source=whatsapp&stage=<%= key %><%= q ? '&q=' + encodeURIComponent(q) : '' %>"><%= label %><span class="count"><%= counts[key] %></span></a>
       <% }) %>
+      </nav>
     </div>
   <% } %>
   <form class="toolbar" method="get" action="/leads">
