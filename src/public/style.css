@@ -308,42 +308,52 @@ table.table { width: 100%; border-collapse: collapse; }
   font-size: 10px;
   font-weight: 700;
 }
-.ticket-details-table-wrap {
+.ticket-details-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 5px;
   width: fit-content;
   max-width: min(100%, 980px);
   margin: 7px 0 4px;
+  padding: 0;
 }
-.ticket-details-table {
-  width: max-content;
+.ticket-detail-item {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 2px 6px;
+  width: fit-content;
   max-width: 100%;
-  border-collapse: collapse;
-  table-layout: auto;
-  font-size: 12.5px;
+  padding: 4px 7px;
+  border: 1px solid var(--ticket-detail-divider);
+  border-radius: 6px;
+  background: var(--surface-2);
 }
-.ticket-details-table th,
-.ticket-details-table td {
-  padding: 2px 5px;
-  border-bottom: 1px solid rgba(227, 232, 239, 0.65);
-  vertical-align: top;
-  text-align: left;
-}
-.ticket-details-table tr:last-child th,
-.ticket-details-table tr:last-child td { border-bottom: 0; }
-.ticket-details-table th {
-  width: 1%;
+.ticket-detail-item dt {
+  max-width: 30ch;
   color: var(--text-3);
+  font-size: 10px;
   font-weight: 600;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
-.ticket-details-table .ticket-details-separator {
-  width: 12px;
-  color: var(--text-3);
-  text-align: center;
-}
-.ticket-details-table .ticket-detail-value {
-  max-width: 76ch;
+.ticket-detail-item dd {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  max-width: 60ch;
+  margin: 0;
   color: var(--text);
-  line-height: 1.4;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.ticket-detail-separator { flex: none; }
+.ticket-detail-item .ticket-detail-separator {
+  color: var(--text-3);
+}
+.ticket-detail-item .ticket-detail-value {
+  min-width: 0;
+  color: var(--text);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -616,9 +626,10 @@ table.mapping th { background: var(--surface-2); font-weight: 600; color: var(--
   .ticket-details-row td { padding: 0 10px 8px; }
   .ticket-details-panel { margin: 2px 0 0; padding: 8px 8px 6px; }
   .ticket-details-heading { align-items: flex-start; }
-  .ticket-details-table-wrap { margin-top: 6px; }
-  .ticket-details-table th { max-width: 34vw; white-space: normal; }
-  .ticket-details-table .ticket-detail-value { max-width: 60vw; }
+  .ticket-details-list { gap: 4px; margin-top: 6px; }
+  .ticket-detail-item { grid-template-columns: minmax(0, auto) minmax(0, 1fr); }
+  .ticket-detail-item dt { max-width: 30vw; }
+  .ticket-detail-item dd { max-width: 60vw; }
   .ticket-details-footer {
     margin: 6px 0 0;
     padding: 6px 0 0;
