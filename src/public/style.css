@@ -316,39 +316,44 @@ table.table { width: 100%; border-collapse: collapse; }
   font-size: 11px;
   font-weight: 700;
 }
-.ticket-details-grid {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: 9px;
+.ticket-details-table-wrap {
+  width: fit-content;
+  max-width: min(100%, 980px);
   margin: 12px 0 8px;
-}
-.ticket-detail-card {
-  display: flex;
-  flex: 0 1 auto;
-  flex-direction: column;
-  gap: 6px;
-  width: max-content;
-  min-width: min(100%, 180px);
-  max-width: min(100%, 360px);
-  padding: 10px 12px;
+  padding: 6px 8px;
   border: 1px solid var(--ticket-detail-divider);
   border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.72);
 }
-.ticket-detail-label {
-  color: var(--text-3);
-  font-size: 10px;
-  font-weight: 750;
-  letter-spacing: 0.055em;
-  line-height: 1.35;
-  text-transform: uppercase;
-}
-.ticket-detail-value {
-  margin: 0;
-  color: var(--text);
+.ticket-details-table {
+  width: max-content;
+  max-width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
   font-size: 12.5px;
-  line-height: 1.5;
+}
+.ticket-details-table th,
+.ticket-details-table td {
+  padding: 2px 4px;
+  border: 0;
+  vertical-align: top;
+  text-align: left;
+}
+.ticket-details-table th {
+  width: 1%;
+  color: var(--text-2);
+  font-weight: 550;
+  white-space: nowrap;
+}
+.ticket-details-table .ticket-details-separator {
+  width: 14px;
+  color: var(--text-3);
+  text-align: center;
+}
+.ticket-details-table .ticket-detail-value {
+  max-width: 80ch;
+  color: var(--text);
+  line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -622,7 +627,9 @@ table.mapping th { background: var(--surface-2); font-weight: 600; color: var(--
   .ticket-details-row td { padding: 0 10px 12px; }
   .ticket-details-panel { margin: 4px 0 0; padding: 14px 12px 10px; }
   .ticket-details-heading { align-items: flex-start; }
-  .ticket-detail-card { padding: 9px 10px; }
+  .ticket-details-table-wrap { padding: 5px 6px; }
+  .ticket-details-table th { max-width: 34vw; white-space: normal; }
+  .ticket-details-table .ticket-detail-value { max-width: 60vw; }
   .ticket-details-footer {
     margin: 4px -12px -10px;
     padding: 9px 12px;
