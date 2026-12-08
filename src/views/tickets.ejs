@@ -33,6 +33,11 @@
   const detailColumns = columns.filter(function (column) {
     return column !== idColumn && !visibleColumns.includes(column);
   });
+  const ticketNameColumn = ['bot_contact_name', 'ticket_code', 'contact_jid'].find(function (column) {
+    return visibleColumns.includes(column);
+  }) || visibleColumns.find(function (column) {
+    return column !== statusColumn;
+  });
   const ticketValue = function (value) {
     if (value == null || value === '') return '—';
     if (value instanceof Date) return fmt.fmtDateTime(value);
@@ -97,6 +102,7 @@
         <tbody>
           <% tickets.forEach(function (ticket, rowIndex) {
             const detailId = 'ticket-details-' + rowIndex;
+            const ticketNameId = 'ticket-name-' + rowIndex;
             const rowNumber = rowIndex + 1;
             const hasMenuActions = (showDeleted && can('tickets.restore')) ||
               (!showDeleted && (
@@ -110,13 +116,20 @@
               data-search="<%= columns.filter(function (column) { return column !== statusColumn && column !== idColumn; }).map(function (column) { return ticketValue(ticket[column]); }).join(' ') %>"
               data-status="<%= statusColumn ? ticketValue(ticket[statusColumn]) : '' %>"
             >
-              <td class="ticket-value ticket-number-cell"><%= rowNumber %></td>
+              <% if (ticketNameColumn) { %>
+                <td class="ticket-value ticket-number-cell"><%= rowNumber %></td>
+              <% } else { %>
+                <th scope="row" id="<%= ticketNameId %>" class="ticket-value ticket-number-cell ticket-row-header">
+                  <span class="sr-only">Tiket nomor </span><%= rowNumber %>
+                </th>
+              <% } %>
               <% visibleColumns.forEach(function (column) {
                 const fullText = ticketValue(ticket[column]);
                 const isFullValueColumn = /^(ticket_code|contact_jid)$/i.test(column);
                 const displayText = !isFullValueColumn && fullText.length > 70 ? fullText.slice(0, 67) + '...' : fullText;
                   const isStatusColumn = column === statusColumn;
                   const isOpen = isStatusColumn && ['OPEN', 'ASSIGNED'].includes(String(ticket[column]).toUpperCase());
+                  const isTicketName = column === ticketNameColumn;
               %>
                   <% if (isStatusColumn) { %>
                     <td class="ticket-status-cell">
@@ -143,13 +156,21 @@
                       <% } %>
                     </td>
                   <% } else { %>
-                    <td class="ticket-value <%= isFullValueColumn ? 'ticket-full-value' : '' %>" title="<%= fullText %>">
+                    <% if (isTicketName) { %>
+                      <th scope="row" id="<%= ticketNameId %>" class="ticket-value ticket-row-header <%= isFullValueColumn ? 'ticket-full-value' : '' %>" title="<%= fullText %>">
+                    <% } else { %>
+                      <td class="ticket-value <%= isFullValueColumn ? 'ticket-full-value' : '' %>" title="<%= fullText %>">
+                    <% } %>
                       <% if (column === leadIdColumn && ticket[column] != null && ticket[column] !== '' && can('leads.view')) { %>
-                    <a class="ticket-lead-link" href="/leads/<%= encodeURIComponent(String(ticket[column])) %>">Lead #<%= displayText %></a>
+                        <a class="ticket-lead-link" href="/leads/<%= encodeURIComponent(String(ticket[column])) %>">Lead #<%= displayText %></a>
                       <% } else { %>
-                    <%= displayText %>
+                        <%= displayText %>
                       <% } %>
-                    </td>
+                    <% if (isTicketName) { %>
+                      </th>
+                    <% } else { %>
+                      </td>
+                    <% } %>
                   <% } %>
               <% }) %>
               <td class="ticket-actions-cell">
@@ -161,6 +182,7 @@
                       aria-label="Tampilkan detail tiket"
                       aria-expanded="false"
                       aria-controls="<%= detailId %>"
+                      aria-describedby="<%= ticketNameId %>"
                     ><span class="ticket-expand-label">Lihat detail</span><span class="ticket-expand-chevron" aria-hidden="true"></span></button>
                   <% } %>
                   <% if (hasMenuActions) { %>

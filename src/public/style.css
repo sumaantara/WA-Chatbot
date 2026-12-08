@@ -219,6 +219,14 @@ table.table { width: 100%; border-collapse: collapse; }
 .ticket-action-menu-item.is-danger { color: var(--red); }
 .ticket-action-menu-item.is-danger:hover, .ticket-action-menu-item.is-danger:focus-visible { background: var(--red-soft); color: var(--red); }
 .ticket-table .ticket-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ticket-table tbody .ticket-row-header {
+  color: var(--text);
+  background: transparent;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
 .ticket-table .ticket-value.ticket-full-value { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
 .ticket-expand-button { display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; height: auto; width: auto; line-height: 1.3; }
 .ticket-expand-chevron { width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translateY(-2px); transition: transform 0.18s ease; }
