@@ -236,21 +236,25 @@
                           <span class="ticket-details-count"><%= detailColumns.length %> informasi</span>
                         </div>
 
-                        <dl class="ticket-details-list">
-                          <% detailColumns.forEach(function (column) { %>
-                            <div class="ticket-detail-item">
-                              <dt><%= ticketLabel(column) %></dt>
-                              <dd>
-                                <span class="ticket-detail-separator" aria-hidden="true">:</span>
-                                <% if (column === leadIdColumn && ticket[column] != null && ticket[column] !== '' && can('leads.view')) { %>
-                                  <a class="ticket-lead-link" href="/leads/<%= encodeURIComponent(String(ticket[column])) %>">Lead #<%= ticketValue(ticket[column]) %></a>
-                                <% } else { %>
-                                  <span class="ticket-detail-value"><%= ticketValue(ticket[column]) %></span>
-                                <% } %>
-                              </dd>
-                            </div>
-                          <% }) %>
-                        </dl>
+                        <div class="ticket-details-table-wrap">
+                          <table class="ticket-details-table">
+                            <tbody>
+                              <% detailColumns.forEach(function (column) { %>
+                                <tr>
+                                  <th scope="row"><%= ticketLabel(column) %></th>
+                                  <td class="ticket-details-separator" aria-hidden="true">:</td>
+                                  <td class="ticket-detail-value">
+                                    <% if (column === leadIdColumn && ticket[column] != null && ticket[column] !== '' && can('leads.view')) { %>
+                                      <a class="ticket-lead-link" href="/leads/<%= encodeURIComponent(String(ticket[column])) %>">Lead #<%= ticketValue(ticket[column]) %></a>
+                                    <% } else { %>
+                                      <%= ticketValue(ticket[column]) %>
+                                    <% } %>
+                                  </td>
+                                </tr>
+                              <% }) %>
+                            </tbody>
+                          </table>
+                        </div>
 
                         <div class="ticket-details-footer">
                           <span class="small muted">Nomor urut <%= rowNumber %></span>
