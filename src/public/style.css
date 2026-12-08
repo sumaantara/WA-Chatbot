@@ -191,7 +191,7 @@ table.table { width: 100%; border-collapse: collapse; }
 .table tbody tr:hover { background: #fafbfd; }
 .table tr.clickable { cursor: pointer; }
 .table.ticket-table { width: 100%; table-layout: fixed; }
-.ticket-table .ticket-id-column, .ticket-table .ticket-id-cell { width: 88px; }
+.ticket-table .ticket-number-column, .ticket-table .ticket-number-cell { width: 64px; text-align: center; }
 .ticket-table .ticket-status-cell { width: 88px; }
 .ticket-table .ticket-actions-column, .ticket-table .ticket-actions-cell { width: 220px; text-align: right; }
 .ticket-row-actions { display: flex; justify-content: flex-end; gap: 6px; }
@@ -659,7 +659,7 @@ table.mapping th { background: var(--surface-2); font-weight: 600; color: var(--
   .mobile-topbar-title { overflow: hidden; color: var(--text-2); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 }
 @media (max-width: 420px) {
-  .ticket-table .ticket-id-column, .ticket-table .ticket-id-cell { width: 76px; }
+  .ticket-table .ticket-number-column, .ticket-table .ticket-number-cell { width: 52px; }
   .ticket-table .ticket-status-cell { width: 76px; }
   .ticket-table .ticket-actions-column, .ticket-table .ticket-actions-cell { width: 200px; }
   .ticket-status-switch { width: 70px; padding: 3px 4px 3px 25px; font-size: 7px; }

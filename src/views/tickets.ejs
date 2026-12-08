@@ -87,7 +87,7 @@
       <table class="table ticket-table">
         <thead>
           <tr>
-            <th class="ticket-id-column"><%= ticketLabel(idColumn) %></th>
+            <th class="ticket-number-column">No.</th>
             <% visibleColumns.forEach(function (column) { %>
               <th><%= ticketLabel(column) %></th>
             <% }) %>
@@ -97,14 +97,14 @@
         <tbody>
           <% tickets.forEach(function (ticket, rowIndex) {
             const detailId = 'ticket-details-' + rowIndex;
-            const idValue = ticketValue(ticket[idColumn]);
+            const rowNumber = rowIndex + 1;
           %>
             <tr
               class="ticket-row"
-              data-search="<%= columns.filter(function (column) { return column !== statusColumn; }).map(function (column) { return ticketValue(ticket[column]); }).join(' ') %>"
+              data-search="<%= columns.filter(function (column) { return column !== statusColumn && column !== idColumn; }).map(function (column) { return ticketValue(ticket[column]); }).join(' ') %>"
               data-status="<%= statusColumn ? ticketValue(ticket[statusColumn]) : '' %>"
             >
-              <td class="ticket-value ticket-id-cell" title="<%= idValue %>"><%= idValue %></td>
+              <td class="ticket-value ticket-number-cell"><%= rowNumber %></td>
               <% visibleColumns.forEach(function (column) {
                 const fullText = ticketValue(ticket[column]);
                 const isFullValueColumn = /^(ticket_code|contact_jid)$/i.test(column);
@@ -219,7 +219,7 @@
                         </div>
 
                         <div class="ticket-details-footer">
-                          <span class="small muted">Tiket #<%= idValue %></span>
+                          <span class="small muted">Nomor urut <%= rowNumber %></span>
                           <button
                             class="btn btn-ghost btn-sm ticket-details-close"
                             type="button"
@@ -545,6 +545,10 @@
       const endIndex = Math.min(startIndex + pageSize, matchingRows.length);
       const visibleRows = new Set(matchingRows.slice(startIndex, endIndex));
 
+      matchingRows.forEach(function (row, index) {
+        row.querySelector('.ticket-number-cell').textContent = String(index + 1);
+      });
+
       ticketRows.forEach(function (row) {
         const isVisible = visibleRows.has(row);
         row.hidden = !isVisible;
@@ -634,8 +638,8 @@
         const previousStatus = form.closest('.ticket-row').dataset.status || 'CLOSED';
         if (targetStatus === 'CLOSED' && form.dataset.closeConfirmed !== 'true') {
           pendingTicketCloseForm = form;
-          const ticketId = form.closest('.ticket-row').querySelector('.ticket-id-cell').textContent.trim();
-          ticketCloseSubtitle.textContent = 'Tiket #' + ticketId;
+          const ticketId = form.closest('.ticket-row').querySelector('.ticket-number-cell').textContent.trim();
+          ticketCloseSubtitle.textContent = 'Tiket nomor urut ' + ticketId;
           ticketResolutionNote.value = '';
           if (typeof ticketCloseDialog.showModal === 'function') {
             ticketCloseDialog.showModal();
