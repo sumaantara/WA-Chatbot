@@ -214,24 +214,20 @@
                           <span class="ticket-details-count"><%= detailColumns.length %> informasi</span>
                         </div>
 
-                        <div class="ticket-details-table-wrap">
-                          <table class="ticket-details-table">
-                            <tbody>
-                              <% detailColumns.forEach(function (column) { %>
-                                <tr>
-                                  <th scope="row"><%= ticketLabel(column) %></th>
-                                  <td>
-                                    <% if (column === leadIdColumn && ticket[column] != null && ticket[column] !== '' && can('leads.view')) { %>
-                                      <a class="ticket-lead-link" href="/leads/<%= encodeURIComponent(String(ticket[column])) %>">Lead #<%= ticketValue(ticket[column]) %></a>
-                                    <% } else { %>
-                                      <%= ticketValue(ticket[column]) %>
-                                    <% } %>
-                                  </td>
-                                </tr>
-                              <% }) %>
-                            </tbody>
-                          </table>
-                        </div>
+                        <dl class="ticket-details-grid">
+                          <% detailColumns.forEach(function (column) { %>
+                            <div class="ticket-detail-card">
+                              <dt class="ticket-detail-label"><%= ticketLabel(column) %></dt>
+                              <dd class="ticket-detail-value">
+                                <% if (column === leadIdColumn && ticket[column] != null && ticket[column] !== '' && can('leads.view')) { %>
+                                  <a class="ticket-lead-link" href="/leads/<%= encodeURIComponent(String(ticket[column])) %>">Lead #<%= ticketValue(ticket[column]) %></a>
+                                <% } else { %>
+                                  <%= ticketValue(ticket[column]) %>
+                                <% } %>
+                              </dd>
+                            </div>
+                          <% }) %>
+                        </dl>
 
                         <div class="ticket-details-footer">
                           <span class="small muted">Nomor urut <%= rowNumber %></span>
