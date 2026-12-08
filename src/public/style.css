@@ -281,6 +281,7 @@ table.table { width: 100%; border-collapse: collapse; }
   margin: 2px 6px 0;
   padding: 10px 12px 8px;
   border-left: 2px solid var(--ticket-detail-accent);
+  text-align: left;
 }
 .ticket-details-heading {
   display: flex;
@@ -312,13 +313,16 @@ table.table { width: 100%; border-collapse: collapse; }
   width: fit-content;
   max-width: min(100%, 980px);
   margin: 7px 0 4px;
+  text-align: left;
 }
 .ticket-details-table {
   width: max-content;
   max-width: 100%;
+  margin: 0;
   border-collapse: collapse;
   table-layout: auto;
   font-size: 12.5px;
+  text-align: left;
 }
 .ticket-details-table th,
 .ticket-details-table td {
@@ -343,6 +347,7 @@ table.table { width: 100%; border-collapse: collapse; }
   max-width: 76ch;
   color: var(--text);
   line-height: 0.8;
+  text-align: left;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
