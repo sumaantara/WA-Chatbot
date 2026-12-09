@@ -204,7 +204,7 @@
                             >Edit</button>
                           <% } %>
                           <% if (can('tickets.view')) { %>
-                            <form method="post" action="/tickets/<%= encodeURIComponent(String(ticket[idColumn])) %>/import-insightly" onsubmit="return confirm('Kirim data tiket ini ke Insightly? Lead klien yang cocok akan diperbarui; jika belum ada, Lead baru dibuat.')">
+                            <form class="ticket-insightly-import-form" method="post" action="/tickets/<%= encodeURIComponent(String(ticket[idColumn])) %>/import-insightly">
                               <button class="ticket-action-menu-item" type="submit"><%= ticket[leadIdColumn] ? 'Perbarui Insightly' : 'Kirim ke Insightly' %></button>
                             </form>
                           <% } %>
@@ -327,6 +327,17 @@
     <button class="btn btn-primary" type="button" id="ticket-close-confirm">Tutup tiket</button>
   </div>
 </dialog>
+
+<dialog class="ticket-edit-dialog ticket-insightly-confirm-dialog" id="ticket-insightly-confirm-dialog" aria-labelledby="ticket-insightly-confirm-title" aria-describedby="ticket-insightly-confirm-description">
+  <div class="ticket-insightly-confirm-icon" aria-hidden="true"><%- icon('external', 24) %></div>
+  <h2 id="ticket-insightly-confirm-title">Kirim tiket ke Insightly?</h2>
+  <p id="ticket-insightly-confirm-description">Lead klien yang cocok akan diperbarui. Jika belum ada, Lead baru akan dibuat.</p>
+  <div class="ticket-edit-dialog-actions">
+    <button class="btn btn-ghost" type="button" id="ticket-insightly-confirm-cancel">Batal</button>
+    <button class="btn btn-primary" type="button" id="ticket-insightly-confirm-submit">Ya, kirim tiket</button>
+  </div>
+</dialog>
+
 <div class="alert alert-error ticket-status-alert" id="ticket-action-error" role="alert" hidden>
   <%- icon('alert') %><div></div>
 </div>
@@ -349,10 +360,54 @@
     const ticketEditForm = document.getElementById('ticket-edit-form');
     const ticketEditFields = document.getElementById('ticket-edit-fields');
     const ticketEditSubtitle = document.getElementById('ticket-edit-subtitle');
+    const ticketInsightlyConfirmDialog = document.getElementById('ticket-insightly-confirm-dialog');
+    let pendingTicketImportForm = null;
     const ticketActionError = document.getElementById('ticket-action-error');
     let editingTicketId = null;
     let ticketSuccessRedirect = null;
     let ticketSuccessTimer = null;
+
+    function dismissTicketInsightlyConfirmDialog() {
+      if (typeof ticketInsightlyConfirmDialog.close === 'function') {
+        ticketInsightlyConfirmDialog.close();
+      } else {
+        ticketInsightlyConfirmDialog.removeAttribute('open');
+      }
+      pendingTicketImportForm = null;
+    }
+
+    document.querySelectorAll('.ticket-insightly-import-form').forEach(function (form) {
+      form.addEventListener('submit', function (event) {
+        if (form.dataset.confirmed === 'true') {
+          delete form.dataset.confirmed;
+          return;
+        }
+        event.preventDefault();
+        pendingTicketImportForm = form;
+        if (typeof ticketInsightlyConfirmDialog.showModal === 'function') {
+          ticketInsightlyConfirmDialog.showModal();
+        } else {
+          ticketInsightlyConfirmDialog.setAttribute('open', '');
+        }
+        document.getElementById('ticket-insightly-confirm-cancel').focus();
+      });
+    });
+
+    document.getElementById('ticket-insightly-confirm-cancel').addEventListener('click', dismissTicketInsightlyConfirmDialog);
+    ticketInsightlyConfirmDialog.addEventListener('cancel', function () {
+      pendingTicketImportForm = null;
+    });
+    document.getElementById('ticket-insightly-confirm-submit').addEventListener('click', function () {
+      if (!pendingTicketImportForm) return;
+      const form = pendingTicketImportForm;
+      form.dataset.confirmed = 'true';
+      dismissTicketInsightlyConfirmDialog();
+      if (typeof form.requestSubmit === 'function') {
+        form.requestSubmit();
+      } else {
+        form.submit();
+      }
+    });
 
     function ticketFieldLabel(column) {
       return column.replace(/_/g, ' ').replace(/\b\w/g, function (letter) {
