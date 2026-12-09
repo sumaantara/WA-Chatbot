@@ -311,7 +311,7 @@ function hasCaseTicketBlockForTicket(description, ticket) {
   return start >= 0 && current.indexOf(endMarker, start + startMarker.length) >= 0;
 }
 
-async function updateLeadDescription(leadId, description) {
+async function updateLeadForCaseTicket(leadId, description) {
   const numericLeadId = Number(leadId);
   if (!Number.isSafeInteger(numericLeadId)) {
     throw new Error("ID Lead Insightly tidak valid untuk diperbarui.");
@@ -319,7 +319,11 @@ async function updateLeadDescription(leadId, description) {
   const res = await throttledFetch(`${apiBase()}/Leads/${encodeURIComponent(leadId)}`, {
     method: "PUT",
     headers: { ...authHeader(), "Content-Type": "application/json" },
-    body: JSON.stringify({ LEAD_ID: numericLeadId, LEAD_DESCRIPTION: description }),
+    body: JSON.stringify({
+      LEAD_ID: numericLeadId,
+      LEAD_DESCRIPTION: description,
+      LEAD_SOURCE_ID: CHATBOT_LEAD_SOURCE_ID,
+    }),
   });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
@@ -334,6 +338,7 @@ async function createLeadFromCaseTicket(ticket, description) {
   const payload = {
     LAST_NAME: lastName,
     LEAD_DESCRIPTION: description,
+    LEAD_SOURCE_ID: CHATBOT_LEAD_SOURCE_ID,
   };
   if (nameParts.length) payload.FIRST_NAME = nameParts.join(" ");
   if (ticket.bot_contact_email) payload.EMAIL = ticket.bot_contact_email;
@@ -402,8 +407,11 @@ export async function importCaseTicketToInsightly(ticket) {
     return { leadId: await createLeadFromCaseTicket(ticket, description), action: "created" };
   }
 
-  if (description !== String(lead.LEAD_DESCRIPTION || "").trim()) {
-    await updateLeadDescription(lead.LEAD_ID, description);
+  if (
+    description !== String(lead.LEAD_DESCRIPTION || "").trim() ||
+    Number(lead.LEAD_SOURCE_ID) !== CHATBOT_LEAD_SOURCE_ID
+  ) {
+    await updateLeadForCaseTicket(lead.LEAD_ID, description);
     return { leadId: String(lead.LEAD_ID), action: "updated" };
   }
   return { leadId: String(lead.LEAD_ID), action: "unchanged" };
