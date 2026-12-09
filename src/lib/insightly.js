@@ -35,6 +35,7 @@ const POD = process.env.INSIGHTLY_POD;
 const CHATBOT_LEAD_SOURCE_ID = process.env.INSIGHTLY_CHATBOT_LEAD_SOURCE_ID
   ? Number(process.env.INSIGHTLY_CHATBOT_LEAD_SOURCE_ID)
   : 3832232;
+const CASE_TICKET_ORGANISATION_NAME = "ONE derland Consulting";
 const LEAD_TAG = (process.env.INSIGHTLY_LEAD_TAG || "wachatbot").toLowerCase();
 
 function hasWaChatbotTag(lead) {
@@ -323,6 +324,7 @@ async function updateLeadForCaseTicket(leadId, description) {
       LEAD_ID: numericLeadId,
       LEAD_DESCRIPTION: description,
       LEAD_SOURCE_ID: CHATBOT_LEAD_SOURCE_ID,
+      ORGANISATION_NAME: CASE_TICKET_ORGANISATION_NAME,
     }),
   });
   if (!res.ok) {
@@ -339,6 +341,7 @@ async function createLeadFromCaseTicket(ticket, description) {
     LAST_NAME: lastName,
     LEAD_DESCRIPTION: description,
     LEAD_SOURCE_ID: CHATBOT_LEAD_SOURCE_ID,
+    ORGANISATION_NAME: CASE_TICKET_ORGANISATION_NAME,
   };
   if (nameParts.length) payload.FIRST_NAME = nameParts.join(" ");
   if (ticket.bot_contact_email) payload.EMAIL = ticket.bot_contact_email;
@@ -409,7 +412,8 @@ export async function importCaseTicketToInsightly(ticket) {
 
   if (
     description !== String(lead.LEAD_DESCRIPTION || "").trim() ||
-    Number(lead.LEAD_SOURCE_ID) !== CHATBOT_LEAD_SOURCE_ID
+    Number(lead.LEAD_SOURCE_ID) !== CHATBOT_LEAD_SOURCE_ID ||
+    String(lead.ORGANISATION_NAME || "").trim() !== CASE_TICKET_ORGANISATION_NAME
   ) {
     await updateLeadForCaseTicket(lead.LEAD_ID, description);
     return { leadId: String(lead.LEAD_ID), action: "updated" };
