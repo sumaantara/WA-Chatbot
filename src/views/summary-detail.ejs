@@ -22,6 +22,57 @@
       <div class="card-head"><h2>Summary</h2></div>
       <div class="card-body prose"><%- html %></div>
     </div>
+    <% if (summary.workflow_status) { %>
+      <div class="card">
+        <div class="card-head"><h2>Status pemrosesan</h2></div>
+        <div class="card-body">
+          <div><strong><%= summary.workflow_status %></strong></div>
+          <% if (summary.review_reason) { %><p class="muted"><%= summary.review_reason %></p><% } %>
+          <% if (summary.case_manager_category) { %><p class="small">Kategori: <%= summary.case_manager_category %></p><% } %>
+        </div>
+      </div>
+    <% } %>
+    <% if (summary.source_summary) { %>
+      <div class="card">
+        <div class="card-head"><h2>Ringkasan sumber asli Granola</h2></div>
+        <div class="card-body prose"><div class="pre small"><%= summary.source_summary %></div></div>
+      </div>
+    <% } %>
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>Preview draft Letter of Advice</h2>
+          <div class="sub">Pratinjau saja — belum disimpan atau diterbitkan sebagai LOA.</div>
+        </div>
+      </div>
+      <div class="card-body">
+        <p class="small muted">
+          Kerangka umum untuk ditinjau konsultan, bukan format resmi universal Australia atau nasihat hukum.
+          Verifikasi seluruh fakta dan lengkapi terms, biaya, risiko, serta rekomendasi sebelum digunakan.
+        </p>
+        <h3>DRAFT — LETTER OF ADVICE</h3>
+        <dl class="details-list">
+          <dt>Klien</dt><dd><%= loaPreview.clientName %></dd>
+          <dt>Kategori</dt><dd><%= loaPreview.category %></dd>
+          <dt>Tanggal konsultasi</dt><dd><%= loaPreview.meetingDate %></dd>
+          <dt>Disiapkan oleh</dt><dd><%= loaPreview.consultantName %></dd>
+        </dl>
+        <% loaPreview.sections.forEach(function (section) { %>
+          <h3><%= section.title %></h3>
+          <div class="pre small"><%= section.content %></div>
+        <% }) %>
+        <h3>Fees, assumptions and next steps</h3>
+        <p class="small muted">Perlu dilengkapi dan diverifikasi oleh konsultan. Informasi ini tidak dibuat otomatis dari ringkasan.</p>
+        <h3>Acceptance and review</h3>
+        <p class="small muted">Perlu ditinjau dan disetujui sebelum dokumen final diterbitkan.</p>
+        <% if (loaPreview.missingItems.length) { %>
+          <h3>Informasi yang belum tersedia</h3>
+          <ul class="small">
+            <% loaPreview.missingItems.forEach(function (item) { %><li><%= item %></li><% }) %>
+          </ul>
+        <% } %>
+      </div>
+    </div>
     <% if (summary.personal_notes && summary.personal_notes !== summary.summary) { %>
       <div class="card">
         <div class="card-head"><div><h2>Catatan pribadi RMA</h2><div class="sub">Personal notes dari Granola</div></div></div>

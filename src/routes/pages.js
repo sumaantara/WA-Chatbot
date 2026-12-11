@@ -2,6 +2,7 @@ import express from "express";
 import { getLeadById, deleteLead, importCaseTicketToInsightly, parseLeadDescription } from "../lib/insightly.js";
 import { query, pool } from "../lib/db.js";
 import { enrichDashboardLeads, loadDashboardData, computeMetrics, PERIODS } from "../lib/data.js";
+import { buildLoaPreview } from "../lib/loa.js";
 import { renderMarkdown } from "../lib/markdown.js";
 import { normEmail, normPhone } from "../lib/match.js";
 import { visaLabel } from "../lib/format.js";
@@ -1143,6 +1144,7 @@ router.get("/summaries/:sid", async (req, res, next) => {
       active: "summaries",
       title: summary.title || "Meeting summary",
       summary,
+      loaPreview: buildLoaPreview(summary),
       html: renderMarkdown(summary.summary),
       notesHtml: renderMarkdown(summary.personal_notes),
       lead,

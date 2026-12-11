@@ -241,6 +241,12 @@ ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS personal_notes TEXT;
 ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS transcript TEXT;
 ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS external_url TEXT;
 ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS external_id TEXT;
+ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS workflow_status TEXT NOT NULL DEFAULT 'RECEIVED';
+ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS review_reason TEXT;
+ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS case_manager_category TEXT;
+ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS source_summary TEXT;
+ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS structured_summary TEXT;
+CREATE INDEX IF NOT EXISTS idx_meeting_summaries_workflow_status ON meeting_summaries (workflow_status);
 CREATE INDEX IF NOT EXISTS idx_meeting_summaries_lead_id ON meeting_summaries (insightly_lead_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_meeting_summaries_external
   ON meeting_summaries (source, external_id) WHERE external_id IS NOT NULL;
