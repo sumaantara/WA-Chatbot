@@ -1139,7 +1139,15 @@ router.get("/summaries/:sid", async (req, res, next) => {
     const summary = rows[0];
     if (!summary) return res.status(404).render("error", { active: "summaries", title: "Tidak ditemukan", message: "Meeting summary tidak ditemukan." });
     const data = await loadDashboardData();
-    const lead = summary.insightly_lead_id ? data.leads.find((l) => l.id === String(summary.insightly_lead_id)) : null;
+    const leads = [...data.leads];
+    let lead = summary.insightly_lead_id ? leads.find((l) => l.id === String(summary.insightly_lead_id)) : null;
+    if (summary.insightly_lead_id && !lead) {
+      const rawLead = await getLeadById(summary.insightly_lead_id);
+      if (rawLead) {
+        lead = enrichDashboardLeads([rawLead], data)[0];
+        leads.push(lead);
+      }
+    }
     res.render("summary-detail", {
       active: "summaries",
       title: summary.title || "Meeting summary",
@@ -1148,7 +1156,7 @@ router.get("/summaries/:sid", async (req, res, next) => {
       html: renderMarkdown(summary.summary),
       notesHtml: renderMarkdown(summary.personal_notes),
       lead,
-      leads: data.leads,
+      leads,
       saved: flash(req),
     });
   } catch (err) {

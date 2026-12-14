@@ -121,6 +121,26 @@ async function findLeadFor({ emails = [], phone = null, clientName = null, caseT
     return resolveUniqueMatch([]);
   }
 
+  if (ticketCodes.length) {
+    const ticketResult = await dbQuery(
+      `SELECT COALESCE(ticket.insightly_lead_id, bot_contact.insightly_lead_id) AS id,
+              bot_contact.name,
+              bot_contact.email
+       FROM case_tickets AS ticket
+       LEFT JOIN bot_contacts AS bot_contact ON bot_contact.jid = ticket.contact_jid
+       WHERE lower(ticket.ticket_code) = ANY($1)
+         AND ticket.deleted_at IS NULL
+         AND COALESCE(ticket.insightly_lead_id, bot_contact.insightly_lead_id) IS NOT NULL`,
+      [ticketCodes]
+    );
+    const ticketMatch = resolveUniqueMatch(ticketResult.rows);
+    if (ticketMatch.candidates.length) {
+      return ticketMatch.status === "MATCHED"
+        ? { ...ticketMatch, ...ticketMatch.match }
+        : ticketMatch;
+    }
+  }
+
   const candidates = [];
   const { leads } = await getLeads();
   for (const lead of leads) {

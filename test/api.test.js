@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 
 import { createApiRouter } from "../src/routes/api.js";
 
-async function createHarness({ leads = [], botContacts = [], bookings = [] } = {}) {
+async function createHarness({ leads = [], botContacts = [], bookings = [], ticketMappings = [] } = {}) {
   const calls = [];
   const app = express();
   app.use("/api", createApiRouter({
@@ -15,6 +15,7 @@ async function createHarness({ leads = [], botContacts = [], bookings = [] } = {
     query: async (sql, params = []) => {
       calls.push({ sql, params });
 
+      if (sql.includes("FROM case_tickets AS ticket")) return { rows: ticketMappings };
       if (sql.includes("FROM bot_contacts")) return { rows: botContacts };
       if (sql.includes("FROM consultation_bookings")) return { rows: bookings };
 
@@ -245,6 +246,34 @@ test("Granola mencocokkan kode tiket ke lead tanpa client_phone", async (t) => {
   const insert = harness.calls.find((call) => call.sql.includes("INSERT INTO meeting_summaries"));
   assert.ok(insert);
   assert.equal(insert.params[0], "82800601");
+});
+
+test("Granola mencari lead dari relasi tiket tersimpan di database", async (t) => {
+  const ticketCode = "TKT-1796629636052-509";
+  const harness = await createHarness({
+    ticketMappings: [{
+      id: "82800601",
+      name: "Hilyah Kamilah",
+      email: null,
+    }],
+  });
+  t.after(() => harness.close());
+
+  const response = await harness.postGranola({
+    note_id: "granola-note-stored-ticket-match",
+    title: `Ringkasan chatbot - ${ticketCode}`,
+    summary: `Case Ticket: ${ticketCode}\nPengguna ingin mengajukan banding.`,
+  });
+
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.matched, true);
+  assert.equal(body.lead_id, "82800601");
+
+  const insert = harness.calls.find((call) => call.sql.includes("INSERT INTO meeting_summaries"));
+  assert.ok(insert);
+  assert.equal(insert.params[0], "82800601");
+  assert.equal(insert.params[1], "Hilyah Kamilah");
 });
 
 test("Granola tidak menghubungkan kode tiket jika lebih dari satu lead cocok", async (t) => {
