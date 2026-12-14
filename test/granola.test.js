@@ -56,6 +56,11 @@ test("summary always has four headings and does not invent missing section conte
   assert.equal((result.match(/Belum tersedia dalam ringkasan sumber\./g) || []).length, 3);
 });
 
+test("unstructured chatbot notes remain visible as source notes", () => {
+  const source = "Case Ticket: TKT-1796629636052-509\nPengguna ingin mengajukan banding.";
+  assert.equal(structureGranolaSummary(source), `## Source Notes\n${source}`);
+});
+
 test("LOA preview uses only supplied meeting details and flags missing information", () => {
   const preview = buildLoaPreview({
     lead_name: "Hilyah Example",

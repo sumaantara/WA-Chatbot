@@ -95,6 +95,8 @@ export function structureGranolaSummary(source) {
     if (current && line.trim()) sections[current].push(line.trim());
   }
 
+  if (!recognizedHeading && text) return `## Source Notes\n${text}`;
+
   return Object.entries(sections)
     .map(([heading, lines]) => `## ${heading}\n${lines.length ? lines.join("\n") : "Belum tersedia dalam ringkasan sumber."}`)
     .join("\n\n");
