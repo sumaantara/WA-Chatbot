@@ -6,6 +6,7 @@ import { buildLoaPreview } from "../lib/loa.js";
 import { renderMarkdown } from "../lib/markdown.js";
 import { normEmail, normPhone } from "../lib/match.js";
 import { visaLabel } from "../lib/format.js";
+import { extractCaseTicketCodes } from "../lib/granola.js";
 import {
   CASE_MANAGER_CATEGORIES,
   PERMISSIONS,
@@ -1148,6 +1149,59 @@ router.get("/summaries/:sid", async (req, res, next) => {
         leads.push(lead);
       }
     }
+    let suggestedLeadId = null;
+    if (!summary.insightly_lead_id) {
+      const ticketCodes = extractCaseTicketCodes(
+        summary.title,
+        summary.source_summary,
+        summary.summary,
+        summary.personal_notes,
+        summary.transcript,
+      );
+      if (ticketCodes.length) {
+        const { rows: ticketRows } = await query(
+          `SELECT DISTINCT COALESCE(ticket.insightly_lead_id, bot_contact.insightly_lead_id) AS id
+           FROM case_tickets AS ticket
+           LEFT JOIN bot_contacts AS bot_contact ON bot_contact.jid = ticket.contact_jid
+           WHERE lower(ticket.ticket_code) = ANY($1)
+             AND ticket.deleted_at IS NULL
+             AND COALESCE(ticket.insightly_lead_id, bot_contact.insightly_lead_id) IS NOT NULL`,
+          [ticketCodes]
+        );
+        const ticketLeadIds = [...new Set(ticketRows.map((row) => String(row.id)))];
+        if (ticketLeadIds.length === 1) suggestedLeadId = ticketLeadIds[0];
+        for (const ticketLeadId of ticketLeadIds) {
+          if (leads.some((candidate) => candidate.id === ticketLeadId)) continue;
+          const rawLead = await getLeadById(ticketLeadId);
+          if (rawLead) leads.push(enrichDashboardLeads([rawLead], data)[0]);
+        }
+      }
+    }
+    const { rows: ticketLeadRows } = await query(
+      `SELECT COALESCE(ticket.insightly_lead_id, bot_contact.insightly_lead_id) AS id,
+              MAX(bot_contact.name) AS name,
+              MAX(bot_contact.email) AS email
+       FROM case_tickets AS ticket
+       LEFT JOIN bot_contacts AS bot_contact ON bot_contact.jid = ticket.contact_jid
+       WHERE ticket.deleted_at IS NULL
+         AND COALESCE(ticket.insightly_lead_id, bot_contact.insightly_lead_id) IS NOT NULL
+       GROUP BY COALESCE(ticket.insightly_lead_id, bot_contact.insightly_lead_id)
+       ORDER BY MAX(ticket.id) DESC
+       LIMIT 100`
+    );
+    for (const ticketLead of ticketLeadRows) {
+      const ticketLeadId = String(ticketLead.id);
+      if (leads.some((candidate) => candidate.id === ticketLeadId)) continue;
+      leads.push({
+        id: ticketLeadId,
+        name: ticketLead.name || `Lead #${ticketLeadId}`,
+        email: ticketLead.email || null,
+        paid: false,
+        bookings: [],
+        summaries: [],
+        stage: "lead",
+      });
+    }
     res.render("summary-detail", {
       active: "summaries",
       title: summary.title || "Meeting summary",
@@ -1157,6 +1211,7 @@ router.get("/summaries/:sid", async (req, res, next) => {
       notesHtml: renderMarkdown(summary.personal_notes),
       lead,
       leads,
+      suggestedLeadId,
       saved: flash(req),
     });
   } catch (err) {
@@ -1167,7 +1222,18 @@ router.get("/summaries/:sid", async (req, res, next) => {
 router.post("/summaries/:sid/link", async (req, res, next) => {
   try {
     const leadId = req.body.lead_id || null;
-    const lead = leadId ? (await loadDashboardData()).leads.find((l) => l.id === String(leadId)) : null;
+    const data = await loadDashboardData();
+    let lead = leadId ? data.leads.find((l) => l.id === String(leadId)) : null;
+    if (leadId && !lead) {
+      const rawLead = await getLeadById(leadId);
+      if (rawLead) {
+        lead = {
+          id: String(rawLead.LEAD_ID),
+          name: [rawLead.FIRST_NAME, rawLead.LAST_NAME].filter(Boolean).join(" ") || "(tanpa nama)",
+          email: rawLead.EMAIL || null,
+        };
+      }
+    }
     await query(
       "UPDATE meeting_summaries SET insightly_lead_id = $1, lead_name = COALESCE($2, lead_name), lead_email = COALESCE($3, lead_email), updated_at = now() WHERE id = $4",
       [leadId, lead?.name || null, lead?.email || null, req.params.sid]

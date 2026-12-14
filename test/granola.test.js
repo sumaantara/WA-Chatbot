@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   buildGranolaTitle,
   classifyCaseManagerCategory,
+  extractCaseTicketCodes,
   normalizeName,
   resolveUniqueMatch,
   structureGranolaSummary,
@@ -27,6 +28,13 @@ test("title uses RMA, client and consultation date", () => {
 
 test("name normalization handles case and punctuation", () => {
   assert.equal(normalizeName("Hilyah  Kamilah"), normalizeName("hilyah-kamilah"));
+});
+
+test("ticket codes are extracted uniquely from Granola note fields", () => {
+  assert.deepEqual(
+    extractCaseTicketCodes("TKT-1796629636052-509", "case tkt-1796629636052-509"),
+    ["tkt-1796629636052-509"],
+  );
 });
 
 test("only one distinct Lead can be auto-matched", () => {

@@ -15,7 +15,7 @@ import express from "express";
 import { query, pool } from "../lib/db.js";
 import { loadLeads } from "../lib/data.js";
 import { normEmail, normPhone, extractEmails } from "../lib/match.js";
-import { buildGranolaTitle, classifyCaseManagerCategory, normalizeName, resolveUniqueMatch, structureGranolaSummary } from "../lib/granola.js";
+import { buildGranolaTitle, classifyCaseManagerCategory, extractCaseTicketCodes, normalizeName, resolveUniqueMatch, structureGranolaSummary } from "../lib/granola.js";
 
 /**
  * Membuat API router dengan dependency yang bisa diganti saat pengujian.
@@ -78,18 +78,6 @@ function asText(value) {
     return [name, email && `<${email}>`].filter(Boolean).join(" ") || JSON.stringify(value);
   }
   return String(value);
-}
-
-function extractCaseTicketCodes(...values) {
-  const codes = new Set();
-  for (const value of values) {
-    const text = asText(value);
-    if (!text) continue;
-    const pattern = /\bTKT-[A-Z0-9]+(?:-[A-Z0-9]+)*\b/gi;
-    let match;
-    while ((match = pattern.exec(text))) codes.add(match[0].toLowerCase());
-  }
-  return [...codes];
 }
 
 function toTimestamp(value) {

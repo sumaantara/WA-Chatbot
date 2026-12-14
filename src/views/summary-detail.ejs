@@ -103,9 +103,10 @@
         <form class="mt" method="post" action="/summaries/<%= summary.id %>/link">
           <label><%= summary.insightly_lead_id ? 'Pindahkan ke lead lain' : 'Hubungkan ke lead' %></label>
           <select name="lead_id">
-            <option value="">— Pilih lead —</option>
-            <% leads.forEach(function (l) { %><option value="<%= l.id %>" <%= String(summary.insightly_lead_id) === l.id ? 'selected' : '' %>><%= l.name %><%= l.email ? ' · ' + l.email : '' %><%= l.paid ? ' (sudah bayar)' : '' %></option><% }) %>
+            <option value="" <%= !summary.insightly_lead_id && !suggestedLeadId ? 'selected' : '' %>>— Pilih lead —</option>
+            <% leads.forEach(function (l) { %><option value="<%= l.id %>" <%= String(summary.insightly_lead_id || suggestedLeadId || '') === l.id ? 'selected' : '' %>><%= l.name %><%= l.email ? ' · ' + l.email : '' %><%= l.paid ? ' (sudah bayar)' : '' %></option><% }) %>
           </select>
+          <% if (suggestedLeadId) { %><p class="small muted">Lead terdeteksi dari kode tiket pada summary. Klik Simpan untuk menghubungkan.</p><% } %>
           <button class="btn btn-primary mt" type="submit" style="width:100%"><%- icon('link', 15) %> Simpan</button>
         </form>
       </div>

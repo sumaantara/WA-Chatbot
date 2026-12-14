@@ -31,6 +31,18 @@ export function normalizeName(value) {
     .replace(/\s+/g, " ");
 }
 
+export function extractCaseTicketCodes(...values) {
+  const codes = new Set();
+  for (const value of values) {
+    if (value == null) continue;
+    const text = Array.isArray(value) ? value.join(", ") : String(value);
+    const pattern = /\bTKT-[A-Z0-9]+(?:-[A-Z0-9]+)*\b/gi;
+    let match;
+    while ((match = pattern.exec(text))) codes.add(match[0].toLowerCase());
+  }
+  return [...codes];
+}
+
 export function resolveUniqueMatch(records) {
   const byId = new Map();
   for (const record of records || []) {
