@@ -61,15 +61,19 @@
           <tr><td class="mono">title</td><td>Title</td></tr>
           <tr><td class="mono">summary</td><td>Summary <span class="muted">(wajib)</span></td></tr>
           <tr><td class="mono">attendees</td><td>Attendees (email peserta: dipakai untuk mencocokkan ke lead)</td></tr>
+          <tr><td class="mono">client_email</td><td>Email klien/lead <span class="muted">(opsional; alternatif jika email tidak muncul di Attendees)</span></td></tr>
+          <tr><td class="mono">client_name</td><td>Nama klien/lead <span class="muted">(opsional; fallback pencocokan)</span></td></tr>
+          <tr><td class="mono">client_phone</td><td>Nomor telepon klien/lead <span class="muted">(opsional; fallback pencocokan jika email tidak tersedia)</span></td></tr>
           <tr><td class="mono">creator_name</td><td>Creator Name (nama RMA)</td></tr>
           <tr><td class="mono">creator_email</td><td>Creator Email</td></tr>
-          <tr><td class="mono">meeting_date</td><td>Calendar Event Start</td></tr>
+          <tr><td class="mono">meeting_date</td><td>Calendar Event Start/Time</td></tr>
           <tr><td class="mono">link</td><td>Link</td></tr>
           <tr><td class="mono">personal_notes</td><td>Personal Notes <span class="muted">(opsional)</span></td></tr>
           <tr><td class="mono">transcript</td><td>Transcript <span class="muted">(opsional)</span></td></tr>
         </table>
+        <p class="small muted">Email klien di Attendees paling disarankan untuk mencocokkan summary ke lead. Untuk ringkasan chatbot, kode tiket seperti <span class="mono">TKT-...</span> di title atau summary juga bisa mencocokkan lead jika kode yang sama ada di blok Case Ticket pada deskripsi lead Insightly; cara ini tidak memerlukan <span class="mono">client_phone</span>. Jika identifier tersebut tidak tersedia, tambahkan <span class="mono">client_phone</span> atau <span class="mono">client_name</span> dengan data lead yang sesuai. Jangan gunakan email RMA pada field klien.</p>
       </li>
-      <li><strong>Test &amp; nyalakan Zap</strong>Summary akan otomatis terhubung ke lead kalau email client ada di daftar attendees. Kalau tidak cocok, summary masuk ke <a href="/summaries?filter=unmatched">Meeting Summary → Belum terhubung</a> untuk dihubungkan manual.</li>
+      <li><strong>Test &amp; nyalakan Zap</strong>Summary otomatis terhubung jika email, nomor telepon, nama klien, atau kode tiket cocok secara unik dengan lead. Kalau tidak cocok, summary masuk ke <a href="/summaries?filter=unmatched">Meeting Summary → Belum terhubung</a> untuk dihubungkan manual.</li>
     </ol>
   </div>
 </div>

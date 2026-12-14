@@ -221,6 +221,55 @@ test("Granola dengan ID eksternal dan satu Lead unik dapat berstatus NORMALIZED"
   assert.equal(body.case_manager_category, "family_visa");
 });
 
+test("Granola mencocokkan kode tiket ke lead tanpa client_phone", async (t) => {
+  const ticketCode = "TKT-1796629636052-509";
+  const lead = {
+    ...matchingLead,
+    LEAD_DESCRIPTION: `[Case Ticket: ${ticketCode}]\nTicket code: ${ticketCode}\n[/Case Ticket: ${ticketCode}]`,
+  };
+  const harness = await createHarness({ leads: [lead] });
+  t.after(() => harness.close());
+
+  const response = await harness.postGranola({
+    note_id: "granola-note-ticket-match",
+    title: `Ringkasan chatbot - Hilyah Example - ${ticketCode}`,
+    summary: `Case Ticket: ${ticketCode}\nPengguna mengatakan visanya ditolak.`,
+    visa_category: "refusal-cancellation-overstay",
+  });
+
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.matched, true);
+  assert.equal(body.lead_id, "82800601");
+
+  const insert = harness.calls.find((call) => call.sql.includes("INSERT INTO meeting_summaries"));
+  assert.ok(insert);
+  assert.equal(insert.params[0], "82800601");
+});
+
+test("Granola tidak menghubungkan kode tiket jika lebih dari satu lead cocok", async (t) => {
+  const ticketCode = "TKT-1796629636052-509";
+  const leadDescription = `[Case Ticket: ${ticketCode}]\n[/Case Ticket: ${ticketCode}]`;
+  const harness = await createHarness({
+    leads: [
+      { ...matchingLead, LEAD_DESCRIPTION: leadDescription },
+      { ...matchingLead, LEAD_ID: "82800602", LEAD_DESCRIPTION: leadDescription },
+    ],
+  });
+  t.after(() => harness.close());
+
+  const response = await harness.postGranola({
+    note_id: "granola-note-ambiguous-ticket",
+    summary: `Case Ticket: ${ticketCode}`,
+    visa_category: "refusal-cancellation-overstay",
+  });
+
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.matched, false);
+  assert.equal(body.lead_id, null);
+});
+
 test("Granola menolak request tanpa token sebelum query database", async (t) => {
   const harness = await createHarness();
   t.after(() => harness.close());

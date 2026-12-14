@@ -80,6 +80,18 @@ function asText(value) {
   return String(value);
 }
 
+function extractCaseTicketCodes(...values) {
+  const codes = new Set();
+  for (const value of values) {
+    const text = asText(value);
+    if (!text) continue;
+    const pattern = /\bTKT-[A-Z0-9]+(?:-[A-Z0-9]+)*\b/gi;
+    let match;
+    while ((match = pattern.exec(text))) codes.add(match[0].toLowerCase());
+  }
+  return [...codes];
+}
+
 function toTimestamp(value) {
   if (!value) return null;
   const d = new Date(value);
@@ -97,14 +109,15 @@ function isOwnEmail(email) {
 }
 
 /**
- * Cari lead Insightly (dari bot WA) untuk daftar email/telepon kandidat.
+ * Cari lead Insightly (dari bot WA) lewat email, telepon, nama, atau kode tiket.
  * Urutan: lead Insightly -> booking yang sudah terhubung -> kontak bot.
  */
-async function findLeadFor({ emails = [], phone = null, clientName = null }) {
+async function findLeadFor({ emails = [], phone = null, clientName = null, caseTicketCodes = [] }) {
   const keys = [...new Set(emails.map(normEmail).filter(Boolean))];
   const phoneKey = normPhone(phone);
   const nameKey = normalizeName(clientName);
-  if (!keys.length && !phoneKey && !nameKey) {
+  const ticketCodes = [...new Set(caseTicketCodes.map((code) => String(code).toLowerCase()))];
+  if (!keys.length && !phoneKey && !nameKey && !ticketCodes.length) {
     return resolveUniqueMatch([]);
   }
 
@@ -114,7 +127,9 @@ async function findLeadFor({ emails = [], phone = null, clientName = null }) {
     const emailMatch = keys.includes(normEmail(lead.EMAIL));
     const phoneMatch = phoneKey && normPhone(lead.PHONE) === phoneKey;
     const nameMatch = nameKey && normalizeName([lead.FIRST_NAME, lead.LAST_NAME].filter(Boolean).join(" ")) === nameKey;
-    if (emailMatch || phoneMatch || nameMatch) {
+    const leadDescription = String(lead.LEAD_DESCRIPTION || "").toLowerCase();
+    const ticketMatch = ticketCodes.some((code) => leadDescription.includes(`[case ticket: ${code}]`));
+    if (emailMatch || phoneMatch || nameMatch || ticketMatch) {
       candidates.push({
         id: String(lead.LEAD_ID),
         name: [lead.FIRST_NAME, lead.LAST_NAME].filter(Boolean).join(" "),
@@ -158,6 +173,7 @@ router.post("/granola", requireToken, async (req, res) => {
     const sourceSummary = asText(pick(body, "summary", "enhanced_notes", "notes_markdown"));
     const personalNotes = asText(pick(body, "personal_notes", "my_notes", "notes"));
     const transcript = asText(pick(body, "transcript"));
+    const noteTitle = asText(pick(body, "title", "note_title"));
     if (!sourceSummary && !personalNotes) {
       return res.status(400).json({ ok: false, error: "Field 'summary' kosong -- petakan field Summary dari Granola di Zapier." });
     }
@@ -178,7 +194,8 @@ router.post("/granola", requireToken, async (req, res) => {
       ...(explicitEmail ? [explicitEmail] : []),
       ...extractEmails(attendees).filter((email) => email !== creatorEmail && !isOwnEmail(email)),
     ];
-    const matchResult = await findLeadFor({ emails: candidateEmails, phone, clientName });
+    const caseTicketCodes = extractCaseTicketCodes(sourceSummary, personalNotes, transcript, noteTitle);
+    const matchResult = await findLeadFor({ emails: candidateEmails, phone, clientName, caseTicketCodes });
     const lead = matchResult.status === "MATCHED" ? matchResult.match : null;
     const caseManagerCategory = classifyCaseManagerCategory(visaCategory);
     const missingExternalId = !noteId;
@@ -200,7 +217,7 @@ router.post("/granola", requireToken, async (req, res) => {
       rmaName: creatorName ? creatorName.replace(/\s*<[^>]*>\s*/g, "").trim() : null,
       clientName: lead?.name || clientName,
       meetingDate,
-      fallbackTitle: asText(pick(body, "title", "note_title")),
+      fallbackTitle: noteTitle,
     });
     const structuredSummary = structureGranolaSummary(sourceSummary || personalNotes);
 
