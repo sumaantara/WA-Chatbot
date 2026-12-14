@@ -67,8 +67,11 @@ export function buildGranolaTitle({ rmaName, clientName, meetingDate, fallbackTi
   const clean = (value) => String(value || "").replace(/\s+/g, " ").trim();
   const rma = clean(rmaName) || "RMA";
   const client = clean(clientName) || clean(fallbackTitle) || "Client";
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(meetingDate || ""))
-    ? meetingDate
+  const dateValue = meetingDate instanceof Date
+    ? meetingDate.toISOString().slice(0, 10)
+    : String(meetingDate || "").slice(0, 10);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(dateValue)
+    ? dateValue
     : new Date().toISOString().slice(0, 10);
   return `${rma}_${client}_${date}`;
 }

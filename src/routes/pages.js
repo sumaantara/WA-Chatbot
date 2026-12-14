@@ -6,7 +6,7 @@ import { buildLoaPreview } from "../lib/loa.js";
 import { renderMarkdown } from "../lib/markdown.js";
 import { normEmail, normPhone } from "../lib/match.js";
 import { visaLabel } from "../lib/format.js";
-import { extractCaseTicketCodes } from "../lib/granola.js";
+import { buildGranolaTitle, extractCaseTicketCodes } from "../lib/granola.js";
 import {
   CASE_MANAGER_CATEGORIES,
   PERMISSIONS,
@@ -15,6 +15,15 @@ import {
 } from "../lib/auth.js";
 
 const router = express.Router();
+
+function granolaTitleForLead(summary, leadName) {
+  if (summary?.source !== "granola" || !leadName) return null;
+  return buildGranolaTitle({
+    rmaName: summary.consultant_name,
+    clientName: leadName,
+    meetingDate: summary.meeting_date,
+  });
+}
 
 function permissionForRequest(req) {
   const path = req.path;
@@ -409,9 +418,14 @@ router.post("/leads/:id/attach-summary", async (req, res, next) => {
     const leadId = req.params.id;
     const { summary_id, lead_name, lead_email } = req.body;
     if (summary_id) {
+      const { rows } = await query(
+        "SELECT source, consultant_name, meeting_date FROM meeting_summaries WHERE id = $1",
+        [summary_id]
+      );
+      const title = granolaTitleForLead(rows[0], lead_name);
       await query(
-        "UPDATE meeting_summaries SET insightly_lead_id = $1, lead_name = COALESCE($2, lead_name), lead_email = COALESCE($3, lead_email), updated_at = now() WHERE id = $4",
-        [leadId, lead_name || null, lead_email || null, summary_id]
+        "UPDATE meeting_summaries SET insightly_lead_id = $1, lead_name = COALESCE($2, lead_name), lead_email = COALESCE($3, lead_email), title = COALESCE($4, title), updated_at = now() WHERE id = $5",
+        [leadId, lead_name || null, lead_email || null, title, summary_id]
       );
     }
     res.redirect(`/leads/${leadId}?saved=linked#summaries`);
@@ -1234,9 +1248,14 @@ router.post("/summaries/:sid/link", async (req, res, next) => {
         };
       }
     }
+    const { rows: summaryRows } = await query(
+      "SELECT source, consultant_name, meeting_date FROM meeting_summaries WHERE id = $1",
+      [req.params.sid]
+    );
+    const title = granolaTitleForLead(summaryRows[0], lead?.name);
     await query(
-      "UPDATE meeting_summaries SET insightly_lead_id = $1, lead_name = COALESCE($2, lead_name), lead_email = COALESCE($3, lead_email), updated_at = now() WHERE id = $4",
-      [leadId, lead?.name || null, lead?.email || null, req.params.sid]
+      "UPDATE meeting_summaries SET insightly_lead_id = $1, lead_name = COALESCE($2, lead_name), lead_email = COALESCE($3, lead_email), title = COALESCE($4, title), updated_at = now() WHERE id = $5",
+      [leadId, lead?.name || null, lead?.email || null, title, req.params.sid]
     );
     res.redirect(`/summaries/${req.params.sid}?saved=linked`);
   } catch (err) {
