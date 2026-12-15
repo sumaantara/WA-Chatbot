@@ -229,8 +229,8 @@ table.table { width: 100%; border-collapse: collapse; }
 }
 .ticket-table .ticket-value.ticket-full-value { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
 .ticket-insightly-sent {
-  display: inline-flex; align-items: center; justify-content: center; width: 17px; height: 17px;
-  margin-left: 6px; border-radius: 50%; background: var(--amber-soft); color: var(--amber);
+  display: inline-flex; flex: none; align-items: center; justify-content: center; width: 21px; height: 21px;
+  margin-left: 7px; border-radius: 50%; background: var(--amber); color: #fff;
   vertical-align: middle;
 }
 .ticket-expand-button { display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; height: auto; width: auto; line-height: 1.3; }
