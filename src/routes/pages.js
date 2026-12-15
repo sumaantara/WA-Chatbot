@@ -2,7 +2,6 @@ import express from "express";
 import {
   getLeadById,
   deleteLead,
-  buildMeetingSummaryNotePayload,
   exportMeetingSummaryToInsightly,
   importCaseTicketToInsightly,
   parseLeadDescription,
@@ -1227,7 +1226,6 @@ router.get("/summaries/:sid", async (req, res, next) => {
       active: "summaries",
       title: summary.title || "Meeting summary",
       summary,
-      notePayload: buildMeetingSummaryNotePayload(summary),
       loaPreview: buildLoaPreview(summary),
       html: renderMarkdown(summary.summary),
       notesHtml: renderMarkdown(summary.personal_notes),

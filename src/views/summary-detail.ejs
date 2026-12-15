@@ -21,7 +21,7 @@
   </div>
 </div>
 
-<div class="grid grid-2">
+<div class="grid grid-2-1">
   <div class="stack">
     <div class="card">
       <div class="card-head"><h2>Summary</h2></div>
@@ -43,51 +43,6 @@
         <div class="card-body prose"><div class="pre small"><%= summary.source_summary %></div></div>
       </div>
     <% } %>
-    <div class="card">
-      <div class="card-head">
-        <div>
-          <h2>Pratinjau data ekspor Insightly</h2>
-          <div class="sub">Periksa data masuk dan payload Note sebelum mengirim. Pratinjau ini tidak mengirim apa pun.</div>
-        </div>
-        <% if (summary.insightly_note_id) { %><span class="badge b-green">Sudah diekspor</span><% } else { %><span class="badge b-gray">Belum dikirim</span><% } %>
-      </div>
-      <div class="card-body">
-        <div class="grid grid-2-1">
-          <section>
-            <h3>Data IN · Meeting Summary</h3>
-            <dl class="details-list">
-              <dt>Summary ID</dt><dd><%= summary.id %></dd>
-              <dt>Sumber</dt><dd><%= summary.source || 'manual' %></dd>
-              <dt>Lead ID</dt><dd><%= summary.insightly_lead_id || 'Belum dihubungkan' %></dd>
-              <dt>Judul</dt><dd><%= summary.title || 'Meeting summary' %></dd>
-              <dt>Tanggal</dt><dd><%= summary.meeting_date ? fmt.fmtDate(summary.meeting_date) : '—' %></dd>
-              <dt>Konsultan</dt><dd><%= summary.consultant_name || '—' %></dd>
-              <dt>Peserta</dt><dd><%= summary.attendees || '—' %></dd>
-              <dt>Sumber URL</dt><dd><%= summary.external_url || '—' %></dd>
-            </dl>
-            <h4>Isi summary</h4>
-            <div class="pre small"><%= summary.summary %></div>
-            <p class="small muted">Personal notes dan transkrip tidak termasuk dalam payload ekspor.</p>
-          </section>
-          <section>
-            <h3>Data OUT · Insightly Note</h3>
-            <div class="pre small"><%= JSON.stringify(notePayload, null, 2) %></div>
-          </section>
-        </div>
-        <% if (summary.insightly_note_id && summary.insightly_exported_at) { %>
-          <p class="small muted mt">Terakhir disinkronkan: <%= fmt.fmtDateTime(summary.insightly_exported_at) %></p>
-        <% } %>
-        <% if (summary.insightly_lead_id) { %>
-          <form class="mt" method="post" action="/summaries/<%= summary.id %>/export-insightly">
-            <button class="btn btn-primary" type="submit" onclick="return confirm('<%= summary.insightly_note_id ? 'Saya sudah memeriksa pratinjau. Perbarui' : 'Saya sudah memeriksa pratinjau. Kirim' %> Note ini ke Insightly?')">
-              <%- icon('external', 15) %> <%= summary.insightly_note_id ? 'Kirim pembaruan ke Insightly' : 'Kirim data ini ke Insightly' %>
-            </button>
-          </form>
-        <% } else { %>
-          <p class="small muted mt">Hubungkan summary ke Lead Insightly yang benar untuk mengaktifkan pengiriman.</p>
-        <% } %>
-      </div>
-    </div>
     <div class="card">
       <div class="card-head">
         <div>
@@ -162,6 +117,16 @@
           </form>
         <% } else { %>
           <p class="small muted mt">Lead dikunci agar Note yang sudah diekspor tetap tertaut pada klien yang benar.</p>
+        <% } %>
+        <% if (summary.insightly_lead_id) { %>
+          <% if (summary.insightly_note_id && summary.insightly_exported_at) { %>
+            <p class="small muted mt">Terakhir disinkronkan: <%= fmt.fmtDateTime(summary.insightly_exported_at) %></p>
+          <% } %>
+          <form class="mt" method="post" action="/summaries/<%= summary.id %>/export-insightly">
+            <button class="btn btn-primary" type="submit" style="width:100%" onclick="return confirm('<%= summary.insightly_note_id ? 'Perbarui' : 'Ekspor' %> meeting summary sebagai Note pada Lead ini di Insightly?')">
+              <%- icon('external', 15) %> <%= summary.insightly_note_id ? 'Perbarui di Insightly' : 'Ekspor ke Insightly' %>
+            </button>
+          </form>
         <% } %>
       </div>
     </div>
