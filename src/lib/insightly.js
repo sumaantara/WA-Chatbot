@@ -223,7 +223,7 @@ export async function getLeadById(leadId) {
   return res.json();
 }
 
-function meetingSummaryNote(summary) {
+export function buildMeetingSummaryNotePayload(summary) {
   const date = summary.meeting_date
     ? String(summary.meeting_date).slice(0, 10)
     : null;
@@ -301,7 +301,7 @@ export async function exportMeetingSummaryToInsightly(summary) {
     throw new Error(`Lead Insightly #${leadId} tidak ditemukan.`);
   }
 
-  const payload = meetingSummaryNote(summary);
+  const payload = buildMeetingSummaryNotePayload(summary);
   let noteId = summary.insightly_note_id ? String(summary.insightly_note_id) : null;
   if (noteId && !/^\d+$/.test(noteId)) {
     throw new Error("ID Note Insightly yang tersimpan tidak valid.");
