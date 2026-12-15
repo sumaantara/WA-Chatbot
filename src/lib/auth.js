@@ -6,7 +6,7 @@ const scrypt = promisify(crypto.scrypt);
 
 export const PERMISSIONS = [
   { key: "summaries.view", label: "Lihat Meeting Summary", description: "Buka inbox dan detail meeting summary." },
-  { key: "summaries.manage", label: "Kelola Meeting Summary", description: "Hubungkan summary ke Lead dan ekspor ke Insightly." },
+  { key: "summaries.manage", label: "Kelola Meeting Summary", description: "Hubungkan dan ekspor summary ke Insightly, serta buat draft LOA." },
   { key: "tickets.view", label: "Lihat tiket", description: "Buka tabel tiket dan detailnya." },
   { key: "tickets.edit", label: "Edit detail tiket", description: "Mengubah kolom tiket yang dapat diedit." },
   { key: "tickets.change_status", label: "Ubah status tiket", description: "Buka/tutup tiket dan isi resolution note." },

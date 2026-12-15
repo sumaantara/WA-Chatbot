@@ -1,4 +1,5 @@
 import express from "express";
+import { readFile } from "node:fs/promises";
 import {
   getLeadById,
   deleteLead,
@@ -9,6 +10,7 @@ import {
 import { query, pool } from "../lib/db.js";
 import { enrichDashboardLeads, loadDashboardData, computeMetrics, PERIODS } from "../lib/data.js";
 import { buildLoaPreview } from "../lib/loa.js";
+import { buildLoaStudioDocument } from "../lib/loa-studio.js";
 import { renderMarkdown } from "../lib/markdown.js";
 import { normEmail, normPhone } from "../lib/match.js";
 import { visaLabel } from "../lib/format.js";
@@ -38,7 +40,10 @@ function permissionForRequest(req) {
   if (path === "/") return "overview.view";
   if (path.startsWith("/leads")) return "leads.view";
   if (path.startsWith("/bookings")) return req.method === "GET" ? "bookings.view" : "bookings.manage";
-  if (path.startsWith("/summaries")) return req.method === "GET" ? "summaries.view" : "summaries.manage";
+  if (path.startsWith("/summaries")) {
+    if (path.endsWith("/loa")) return "summaries.manage";
+    return req.method === "GET" ? "summaries.view" : "summaries.manage";
+  }
   if (path === "/integrations") return "integrations.view";
   if (path.startsWith("/tickets")) {
     if (req.method === "GET") return "tickets.view";
@@ -1235,6 +1240,37 @@ router.get("/summaries/:sid", async (req, res, next) => {
       saved: flash(req),
       error: req.query.error || null,
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get("/summaries/:sid/loa", async (req, res, next) => {
+  if (!pool) {
+    return res.status(503).render("error", {
+      active: "summaries",
+      title: "Database belum tersedia",
+      message: "Generator LOA membutuhkan DATABASE_URL yang terhubung.",
+    });
+  }
+
+  try {
+    const { rows } = await query("SELECT * FROM meeting_summaries WHERE id = $1", [req.params.sid]);
+    const summary = rows[0];
+    if (!summary) {
+      return res.status(404).render("error", {
+        active: "summaries",
+        title: "Tidak ditemukan",
+        message: "Meeting summary tidak ditemukan.",
+      });
+    }
+    if (!summary.insightly_note_id || !summary.insightly_exported_at) {
+      return res.redirect(`/summaries/${req.params.sid}?error=loa-not-ready`);
+    }
+
+    const template = await readFile(new URL("../templates/loa-studio.html", import.meta.url), "utf8");
+    res.set("Cache-Control", "private, no-store");
+    res.type("html").send(buildLoaStudioDocument(template, summary));
   } catch (err) {
     next(err);
   }

@@ -6,6 +6,7 @@
 <% if (error === 'not-linked') { %><div class="alert alert-error"><div>Hubungkan meeting summary ke Lead Insightly sebelum mengekspor.</div></div><% } %>
 <% if (error === 'exported-link') { %><div class="alert alert-error"><div>Lead tidak dapat dipindahkan setelah summary diekspor. Note yang sudah terkirim tetap tertaut pada Lead sebelumnya.</div></div><% } %>
 <% if (error === 'insightly-export') { %><div class="alert alert-error"><div>Ekspor ke Insightly gagal. Periksa konfigurasi dan log server, lalu coba lagi; ekspor ulang akan memperbarui Note yang sama jika sudah tercatat.</div></div><% } %>
+<% if (error === 'loa-not-ready') { %><div class="alert alert-error"><div>Ekspor summary ke Insightly harus berhasil sebelum draft LOA dapat dibuat.</div></div><% } %>
 
 <div class="page-head">
   <div>
@@ -127,6 +128,10 @@
               <%- icon('external', 15) %> <%= summary.insightly_note_id ? 'Perbarui di Insightly' : 'Ekspor ke Insightly' %>
             </button>
           </form>
+          <% if (can('summaries.manage') && summary.insightly_note_id && summary.insightly_exported_at) { %>
+            <a class="btn btn-ghost mt" href="/summaries/<%= summary.id %>/loa" target="_blank" rel="noopener" style="width:100%"><%- icon('file', 15) %> Generate draft LOA</a>
+            <p class="small muted">Catatan meeting hanya menjadi referensi internal; RMA perlu melengkapi dan meninjau nasihat sebelum final.</p>
+          <% } %>
         <% } %>
       </div>
     </div>

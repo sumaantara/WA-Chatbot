@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 process.env.INSIGHTLY_API_KEY = "test-api-key";
 process.env.INSIGHTLY_POD = "na1";
 const { exportMeetingSummaryToInsightly } = await import("../src/lib/insightly.js");
+const { buildLoaStudioDocument } = await import("../src/lib/loa-studio.js");
 
 const summary = {
   id: 501,
@@ -110,5 +111,32 @@ test("does not export an unlinked summary", async () => {
   await assert.rejects(
     exportMeetingSummaryToInsightly({ ...summary, insightly_lead_id: null }),
     /dihubungkan ke Lead Insightly/
+  );
+});
+
+test("prefills an editable LOA draft without exposing meeting notes as client advice", () => {
+  const source = "</script><script>alert('x')</script>";
+  const html = buildLoaStudioDocument("<html><body></body></html>", {
+    lead_name: "Client <Example>",
+    lead_email: "client@example.com",
+    meeting_date: "2026-12-09",
+    consultant_name: "Indah RMA",
+    summary: source,
+    source: "granola",
+    case_manager_category: "family_visa",
+  });
+
+  assert.match(html, /"teamCode":"FM"/);
+  assert.match(html, /setApplicantField\("Full name", data\.clientName\)/);
+  assert.match(html, /setField\("v8RawNotes", data\.meetingSummary\)/);
+  assert.doesNotMatch(html, /<\/script><script>alert\('x'\)<\/script>/);
+  assert.match(html, /\\u003c\/script\\u003e/);
+  assert.match(html, /09 Dec 2026/);
+});
+
+test("rejects LOA templates without a closing body tag", () => {
+  assert.throws(
+    () => buildLoaStudioDocument("<html></html>", {}),
+    /missing its closing body tag/
   );
 });
