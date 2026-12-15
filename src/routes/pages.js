@@ -1,5 +1,11 @@
 import express from "express";
-import { getLeadById, deleteLead, importCaseTicketToInsightly, parseLeadDescription } from "../lib/insightly.js";
+import {
+  getLeadById,
+  deleteLead,
+  exportMeetingSummaryToInsightly,
+  importCaseTicketToInsightly,
+  parseLeadDescription,
+} from "../lib/insightly.js";
 import { query, pool } from "../lib/db.js";
 import { enrichDashboardLeads, loadDashboardData, computeMetrics, PERIODS } from "../lib/data.js";
 import { buildLoaPreview } from "../lib/loa.js";
@@ -1227,6 +1233,7 @@ router.get("/summaries/:sid", async (req, res, next) => {
       leads,
       suggestedLeadId,
       saved: flash(req),
+      error: req.query.error || null,
     });
   } catch (err) {
     next(err);
@@ -1236,6 +1243,23 @@ router.get("/summaries/:sid", async (req, res, next) => {
 router.post("/summaries/:sid/link", async (req, res, next) => {
   try {
     const leadId = req.body.lead_id || null;
+    const { rows: currentRows } = await query(
+      "SELECT insightly_note_id, insightly_note_lead_id FROM meeting_summaries WHERE id = $1",
+      [req.params.sid]
+    );
+    if (!currentRows.length) {
+      return res.status(404).render("error", {
+        active: "summaries",
+        title: "Tidak ditemukan",
+        message: "Meeting summary tidak ditemukan.",
+      });
+    }
+    if (
+      currentRows[0].insightly_note_id &&
+      String(currentRows[0].insightly_note_lead_id) !== String(leadId || "")
+    ) {
+      return res.redirect(`/summaries/${req.params.sid}?error=exported-link`);
+    }
     const data = await loadDashboardData();
     let lead = leadId ? data.leads.find((l) => l.id === String(leadId)) : null;
     if (leadId && !lead) {
@@ -1260,6 +1284,69 @@ router.post("/summaries/:sid/link", async (req, res, next) => {
     res.redirect(`/summaries/${req.params.sid}?saved=linked`);
   } catch (err) {
     next(err);
+  }
+});
+
+router.post("/summaries/:sid/export-insightly", async (req, res) => {
+  if (!pool) {
+    return res.status(503).render("error", {
+      active: "summaries",
+      title: "Database belum tersedia",
+      message: "Ekspor Meeting Summary membutuhkan DATABASE_URL yang terhubung.",
+    });
+  }
+
+  let client;
+  let transactionStarted = false;
+  try {
+    client = await pool.connect();
+    await client.query("BEGIN");
+    transactionStarted = true;
+    const { rows } = await client.query(
+      "SELECT * FROM meeting_summaries WHERE id = $1 FOR UPDATE",
+      [req.params.sid]
+    );
+    const summary = rows[0];
+    if (!summary) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
+      return res.status(404).render("error", {
+        active: "summaries",
+        title: "Tidak ditemukan",
+        message: "Meeting summary tidak ditemukan.",
+      });
+    }
+    if (!summary.insightly_lead_id) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
+      return res.redirect(`/summaries/${req.params.sid}?error=not-linked`);
+    }
+
+    const result = await exportMeetingSummaryToInsightly(summary);
+    await client.query(
+      `UPDATE meeting_summaries
+       SET insightly_note_id = $1,
+           insightly_note_lead_id = $2,
+           insightly_exported_at = now(),
+           updated_at = now()
+       WHERE id = $3`,
+      [result.noteId, summary.insightly_lead_id, summary.id]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+    return res.redirect(`/summaries/${req.params.sid}?saved=${result.action === "created" ? "exported" : "export-updated"}`);
+  } catch (err) {
+    if (client && transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackErr) {
+        console.error("[dashboard] Gagal rollback ekspor meeting summary:", rollbackErr);
+      }
+    }
+    console.error("[dashboard] Gagal mengekspor meeting summary ke Insightly:", err);
+    return res.redirect(`/summaries/${req.params.sid}?error=insightly-export`);
+  } finally {
+    client?.release();
   }
 });
 

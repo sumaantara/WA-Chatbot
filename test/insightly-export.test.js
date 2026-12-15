@@ -1,0 +1,114 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+process.env.INSIGHTLY_API_KEY = "test-api-key";
+process.env.INSIGHTLY_POD = "na1";
+const { exportMeetingSummaryToInsightly } = await import("../src/lib/insightly.js");
+
+const summary = {
+  id: 501,
+  insightly_lead_id: "82800601",
+  title: "Consultation summary",
+  meeting_date: "2026-12-09",
+  consultant_name: "Indah RMA",
+  attendees: "Client and consultant",
+  summary: "Discussed visa options.",
+  personal_notes: "Private internal note.",
+  transcript: "Private transcript.",
+  external_url: "https://granola.example/notes/501",
+};
+
+function mockFetch(t, handler) {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = handler;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+}
+
+function jsonResponse(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+test("exports a summary as a Note on its linked Lead and updates that Note on retry", async (t) => {
+  const requests = [];
+  mockFetch(t, async (url, options = {}) => {
+    const request = { url: String(url), ...options };
+    requests.push(request);
+    if (request.url.endsWith("/Leads/82800601")) {
+      return jsonResponse({ LEAD_ID: 82800601 });
+    }
+    if (request.url.includes("/Leads/82800601/Notes") && !request.method) {
+      return jsonResponse([]);
+    }
+    if (request.url.endsWith("/Leads/82800601/Notes") && request.method === "POST") {
+      return jsonResponse({ NOTE_ID: 9001 }, 201);
+    }
+    if (request.url.endsWith("/Leads/82800601/Notes") && request.method === "PUT") {
+      return jsonResponse({ NOTE_ID: 9001 }, 201);
+    }
+    throw new Error(`Unexpected Insightly request: ${request.method || "GET"} ${request.url}`);
+  });
+
+  const created = await exportMeetingSummaryToInsightly(summary);
+  assert.deepEqual(created, { noteId: "9001", action: "created" });
+  const createRequest = requests.find((request) => request.method === "POST");
+  const note = JSON.parse(createRequest.body);
+  assert.equal(note.TITLE, "Consultation summary");
+  assert.match(note.BODY, /\[Dashboard Meeting Summary: 501\]/);
+  assert.match(note.BODY, /Discussed visa options\./);
+  assert.match(note.BODY, /https:\/\/granola\.example\/notes\/501/);
+  assert.doesNotMatch(note.BODY, /Private internal note|Private transcript/);
+
+  const updated = await exportMeetingSummaryToInsightly({
+    ...summary,
+    insightly_note_id: "9001",
+    insightly_note_lead_id: "82800601",
+  });
+  assert.deepEqual(updated, { noteId: "9001", action: "updated" });
+  assert.equal(requests.filter((request) => request.method === "POST").length, 1);
+  assert.equal(requests.filter((request) => request.method === "PUT").length, 1);
+});
+
+test("recovers an existing Insightly Note after a lost local export record", async (t) => {
+  const requests = [];
+  let createdNote;
+  mockFetch(t, async (url, options = {}) => {
+    const request = { url: String(url), ...options };
+    requests.push(request);
+    if (request.url.endsWith("/Leads/82800601")) {
+      return jsonResponse({ LEAD_ID: 82800601 });
+    }
+    if (request.url.includes("/Leads/82800601/Notes") && !request.method) {
+      return jsonResponse(createdNote ? [createdNote] : []);
+    }
+    if (request.url.endsWith("/Leads/82800601/Notes") && request.method === "POST") {
+      createdNote = { ...JSON.parse(request.body), NOTE_ID: 9002 };
+      return jsonResponse(createdNote, 201);
+    }
+    if (request.url.endsWith("/Leads/82800601/Notes") && request.method === "PUT") {
+      return jsonResponse({ NOTE_ID: 9002 }, 201);
+    }
+    throw new Error(`Unexpected Insightly request: ${request.method || "GET"} ${request.url}`);
+  });
+
+  assert.deepEqual(await exportMeetingSummaryToInsightly(summary), {
+    noteId: "9002",
+    action: "created",
+  });
+  assert.deepEqual(await exportMeetingSummaryToInsightly(summary), {
+    noteId: "9002",
+    action: "updated",
+  });
+  assert.equal(requests.filter((request) => request.method === "POST").length, 1);
+});
+
+test("does not export an unlinked summary", async () => {
+  await assert.rejects(
+    exportMeetingSummaryToInsightly({ ...summary, insightly_lead_id: null }),
+    /dihubungkan ke Lead Insightly/
+  );
+});

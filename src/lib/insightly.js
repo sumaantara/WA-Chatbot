@@ -223,6 +223,137 @@ export async function getLeadById(leadId) {
   return res.json();
 }
 
+function meetingSummaryNote(summary) {
+  const date = summary.meeting_date
+    ? String(summary.meeting_date).slice(0, 10)
+    : null;
+  const title = (String(summary.title || "").trim() || "Meeting summary").slice(0, 255);
+  const marker = `[Dashboard Meeting Summary: ${summary.id}]`;
+  const details = [
+    marker,
+    date && `Tanggal meeting: ${date}`,
+    summary.consultant_name && `Konsultan: ${summary.consultant_name}`,
+    summary.attendees && `Peserta: ${summary.attendees}`,
+    summary.external_url && `Sumber: ${summary.external_url}`,
+    "",
+    String(summary.summary || "").trim(),
+  ].filter((line) => line !== null && line !== undefined && line !== "");
+
+  return { TITLE: title, BODY: details.join("\n") };
+}
+
+function numericNoteId(noteId) {
+  const value = Number(noteId);
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new Error("ID Note Insightly tidak valid untuk diperbarui.");
+  }
+  return value;
+}
+
+async function leadNotes(leadId) {
+  const notes = [];
+  const pageSize = 100;
+  const maxPages = 50;
+  for (let page = 0; page < maxPages; page++) {
+    const url = `${apiBase()}/Leads/${encodeURIComponent(leadId)}/Notes?top=${pageSize}&skip=${page * pageSize}`;
+    const res = await throttledFetch(url, { headers: authHeader() });
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      throw new Error(`Insightly API error (HTTP ${res.status}): ${body.slice(0, 300)}`);
+    }
+    const data = await res.json();
+    if (!Array.isArray(data)) {
+      throw new Error("Insightly mengembalikan format Notes yang tidak valid.");
+    }
+    notes.push(...data);
+    if (data.length < pageSize) return notes;
+  }
+  throw new Error("Lead memiliki terlalu banyak Note untuk memastikan ekspor tidak membuat duplikat.");
+}
+
+async function updateMeetingSummaryNote(leadId, noteId, payload) {
+  const res = await throttledFetch(`${apiBase()}/Leads/${encodeURIComponent(leadId)}/Notes`, {
+    method: "PUT",
+    headers: { ...authHeader(), "Content-Type": "application/json" },
+    body: JSON.stringify({ ...payload, NOTE_ID: numericNoteId(noteId) }),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Insightly API error (HTTP ${res.status}): ${body.slice(0, 300)}`);
+  }
+}
+
+export async function exportMeetingSummaryToInsightly(summary) {
+  if (!isInsightlyConfigured()) {
+    throw new Error("INSIGHTLY_API_KEY/INSIGHTLY_POD belum diisi di .env");
+  }
+
+  const leadId = String(summary.insightly_lead_id || "");
+  if (!/^\d+$/.test(leadId)) {
+    throw new Error("Meeting summary harus dihubungkan ke Lead Insightly terlebih dahulu.");
+  }
+  if (!summary.id) {
+    throw new Error("ID meeting summary tidak valid.");
+  }
+
+  const lead = await getLeadById(leadId);
+  if (!lead) {
+    throw new Error(`Lead Insightly #${leadId} tidak ditemukan.`);
+  }
+
+  const payload = meetingSummaryNote(summary);
+  let noteId = summary.insightly_note_id ? String(summary.insightly_note_id) : null;
+  if (noteId && !/^\d+$/.test(noteId)) {
+    throw new Error("ID Note Insightly yang tersimpan tidak valid.");
+  }
+  if (noteId && String(summary.insightly_note_lead_id) !== leadId) {
+    throw new Error("Meeting summary ini sudah diekspor ke Lead lain dan tidak dapat dipindahkan otomatis.");
+  }
+
+  if (noteId) {
+    const res = await throttledFetch(`${apiBase()}/Leads/${encodeURIComponent(leadId)}/Notes`, {
+      method: "PUT",
+      headers: { ...authHeader(), "Content-Type": "application/json" },
+      body: JSON.stringify({ ...payload, NOTE_ID: numericNoteId(noteId) }),
+    });
+    if (res.status === 404) {
+      noteId = null;
+    } else if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      throw new Error(`Insightly API error (HTTP ${res.status}): ${body.slice(0, 300)}`);
+    } else {
+      return { noteId, action: "updated" };
+    }
+  }
+
+  const marker = `[Dashboard Meeting Summary: ${summary.id}]`;
+  const existingNote = (await leadNotes(leadId))
+    .find((note) => String(note.BODY || "").includes(marker));
+  if (existingNote) {
+    noteId = String(existingNote.NOTE_ID || "");
+    if (!/^\d+$/.test(noteId)) {
+      throw new Error("Note ekspor sebelumnya ditemukan, tetapi ID Note tidak valid.");
+    }
+    await updateMeetingSummaryNote(leadId, noteId, payload);
+    return { noteId, action: "updated" };
+  }
+
+  const res = await throttledFetch(`${apiBase()}/Leads/${encodeURIComponent(leadId)}/Notes`, {
+    method: "POST",
+    headers: { ...authHeader(), "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Insightly API error (HTTP ${res.status}): ${body.slice(0, 300)}`);
+  }
+  const note = await res.json();
+  if (!/^\d+$/.test(String(note?.NOTE_ID || ""))) {
+    throw new Error("Insightly menerima Note tetapi tidak mengembalikan NOTE_ID yang valid.");
+  }
+  return { noteId: String(note.NOTE_ID), action: "created" };
+}
+
 /**
  * Hapus 1 Lead (dipakai untuk membersihkan Lead TEST dari dashboard ini
  * sendiri kalau dibutuhkan -- bukan dipakai dalam alur normal konsultan).

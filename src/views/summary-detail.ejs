@@ -1,6 +1,11 @@
 <%- include('partials/top') %>
 <a class="back-link" href="/summaries"><%- icon('arrowLeft', 16) %> Semua meeting summary</a>
 <% if (saved === 'linked') { %><div class="alert alert-success"><%- icon('check') %><div>Summary dihubungkan ke lead.</div></div><% } %>
+<% if (saved === 'exported') { %><div class="alert alert-success"><%- icon('check') %><div>Meeting summary berhasil diekspor sebagai Note ke Insightly.</div></div><% } %>
+<% if (saved === 'export-updated') { %><div class="alert alert-success"><%- icon('check') %><div>Note meeting summary di Insightly berhasil diperbarui.</div></div><% } %>
+<% if (error === 'not-linked') { %><div class="alert alert-error"><div>Hubungkan meeting summary ke Lead Insightly sebelum mengekspor.</div></div><% } %>
+<% if (error === 'exported-link') { %><div class="alert alert-error"><div>Lead tidak dapat dipindahkan setelah summary diekspor. Note yang sudah terkirim tetap tertaut pada Lead sebelumnya.</div></div><% } %>
+<% if (error === 'insightly-export') { %><div class="alert alert-error"><div>Ekspor ke Insightly gagal. Periksa konfigurasi dan log server, lalu coba lagi; ekspor ulang akan memperbarui Note yang sama jika sudah tercatat.</div></div><% } %>
 
 <div class="page-head">
   <div>
@@ -100,15 +105,29 @@
         <% } else { %>
           <p class="muted" style="margin-top:0">Summary ini belum terhubung ke lead manapun<%= summary.lead_email ? ' (email client terdeteksi: ' + summary.lead_email + ')' : '' %>.</p>
         <% } %>
-        <form class="mt" method="post" action="/summaries/<%= summary.id %>/link">
-          <label><%= summary.insightly_lead_id ? 'Pindahkan ke lead lain' : 'Hubungkan ke lead' %></label>
-          <select name="lead_id">
-            <option value="" <%= !summary.insightly_lead_id && !suggestedLeadId ? 'selected' : '' %>>— Pilih lead —</option>
-            <% leads.forEach(function (l) { %><option value="<%= l.id %>" <%= String(summary.insightly_lead_id || suggestedLeadId || '') === l.id ? 'selected' : '' %>><%= l.name %><%= l.email ? ' · ' + l.email : '' %><%= l.paid ? ' (sudah bayar)' : '' %></option><% }) %>
-          </select>
-          <% if (suggestedLeadId) { %><p class="small muted">Lead terdeteksi dari kode tiket pada summary. Klik Simpan untuk menghubungkan.</p><% } %>
-          <button class="btn btn-primary mt" type="submit" style="width:100%"><%- icon('link', 15) %> Simpan</button>
-        </form>
+        <% if (!summary.insightly_note_id) { %>
+          <form class="mt" method="post" action="/summaries/<%= summary.id %>/link">
+            <label><%= summary.insightly_lead_id ? 'Pindahkan ke lead lain' : 'Hubungkan ke lead' %></label>
+            <select name="lead_id">
+              <option value="" <%= !summary.insightly_lead_id && !suggestedLeadId ? 'selected' : '' %>>— Pilih lead —</option>
+              <% leads.forEach(function (l) { %><option value="<%= l.id %>" <%= String(summary.insightly_lead_id || suggestedLeadId || '') === l.id ? 'selected' : '' %>><%= l.name %><%= l.email ? ' · ' + l.email : '' %><%= l.paid ? ' (sudah bayar)' : '' %></option><% }) %>
+            </select>
+            <% if (suggestedLeadId) { %><p class="small muted">Lead terdeteksi dari kode tiket pada summary. Klik Simpan untuk menghubungkan.</p><% } %>
+            <button class="btn btn-primary mt" type="submit" style="width:100%"><%- icon('link', 15) %> Simpan</button>
+          </form>
+        <% } else { %>
+          <p class="small muted mt">Lead dikunci agar Note yang sudah diekspor tetap tertaut pada klien yang benar.</p>
+        <% } %>
+        <% if (summary.insightly_lead_id) { %>
+          <% if (summary.insightly_note_id && summary.insightly_exported_at) { %>
+            <p class="small muted mt">Terakhir disinkronkan: <%= fmt.fmtDateTime(summary.insightly_exported_at) %></p>
+          <% } %>
+          <form class="mt" method="post" action="/summaries/<%= summary.id %>/export-insightly">
+            <button class="btn btn-primary" type="submit" style="width:100%" onclick="return confirm('<%= summary.insightly_note_id ? 'Perbarui' : 'Ekspor' %> meeting summary sebagai Note pada Lead ini di Insightly?')">
+              <%- icon('external', 15) %> <%= summary.insightly_note_id ? 'Perbarui di Insightly' : 'Ekspor ke Insightly' %>
+            </button>
+          </form>
+        <% } %>
       </div>
     </div>
     <% if (summary.attendees) { %>
