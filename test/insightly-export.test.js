@@ -140,3 +140,14 @@ test("rejects LOA templates without a closing body tag", () => {
     /missing its closing body tag/
   );
 });
+
+test("injects LOA prefill before the actual body close, not one inside a script string", () => {
+  const template = '<html><body><script>const wordHtml = "<body></body>";</script></body></html>';
+  const html = buildLoaStudioDocument(template, {});
+  const originalScriptClose = html.indexOf("</script>");
+  const prefill = html.indexOf("const data =");
+  const bodyClose = html.lastIndexOf("</body>");
+
+  assert.ok(originalScriptClose < prefill);
+  assert.ok(prefill < bodyClose);
+});

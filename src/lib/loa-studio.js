@@ -26,8 +26,8 @@ function formatMeetingDate(value) {
 }
 
 export function buildLoaStudioDocument(template, summary = {}) {
-  const closingBody = /<\/body\s*>/i.exec(template);
-  if (!closingBody) throw new Error("LOA studio template is missing its closing body tag.");
+  const closingBodyIndex = template.toLowerCase().lastIndexOf("</body");
+  if (closingBodyIndex === -1) throw new Error("LOA studio template is missing its closing body tag.");
 
   const data = {
     clientName: text(summary.lead_name),
@@ -85,5 +85,5 @@ export function buildLoaStudioDocument(template, summary = {}) {
 </script>
 `;
 
-  return `${template.slice(0, closingBody.index)}${prefillScript}${template.slice(closingBody.index)}`;
+  return `${template.slice(0, closingBodyIndex)}${prefillScript}${template.slice(closingBodyIndex)}`;
 }
