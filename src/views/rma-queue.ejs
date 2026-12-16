@@ -3,7 +3,7 @@
 <div class="page-head">
   <div>
     <h1>Review draft LOA</h1>
-    <p>Lead yang ditugaskan kepada Anda dan status draft LOA-nya.</p>
+    <p>Lead yang ditugaskan kepada Anda dan status LOA-nya.</p>
   </div>
 </div>
 
@@ -13,16 +13,26 @@
   <% } else { %>
     <div class="table-wrap">
       <table class="table">
-        <thead><tr><th>Lead</th><th>Draft LOA</th><th>Pembaruan</th><th></th></tr></thead>
+        <thead><tr><th>Lead</th><th>Status LOA</th><th>Pembaruan</th><th></th></tr></thead>
         <tbody>
           <% items.forEach(function (item) { %>
             <tr>
               <td><a class="name" href="/leads/<%= item.leadId %>"><%= item.leadName %></a><div class="small muted"><%= item.leadEmail %></div></td>
-              <td><% if (item.loaDocumentId) { %><span class="badge b-amber">Menunggu review</span><div class="small"><%= item.loaTitle || 'Draft LOA' %></div><% } else { %><span class="muted small">Belum ada draft</span><% } %></td>
+              <td>
+                <% if (item.loaStatus === 'draft') { %>
+                  <span class="badge b-amber">Menunggu review</span><div class="small"><%= item.loaTitle || 'Draft LOA' %></div>
+                <% } else if (item.loaStatus === 'final') { %>
+                  <span class="badge b-green">Final</span><div class="small"><%= item.loaTitle || 'LOA' %></div>
+                <% } else { %>
+                  <span class="muted small">Belum ada draft</span>
+                <% } %>
+              </td>
               <td class="small muted"><%= item.loaUpdatedAt ? fmt.fmtDateTime(item.loaUpdatedAt) : '—' %></td>
               <td>
-                <% if (item.loaDocumentId) { %>
+                <% if (item.loaStatus === 'draft' && item.loaDocumentId) { %>
                   <a class="btn btn-primary btn-sm" href="/leads/<%= item.leadId %>/loa/<%= item.loaDocumentId %>/studio">Tinjau draft</a>
+                <% } else if (item.loaStatus === 'final') { %>
+                  <a class="btn btn-ghost btn-sm" href="/leads/<%= item.leadId %>#loa">Lihat LOA final</a>
                 <% } else { %>
                   <a class="btn btn-ghost btn-sm" href="/leads/<%= item.leadId %>">Buka lead</a>
                 <% } %>

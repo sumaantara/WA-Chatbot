@@ -1279,8 +1279,32 @@ router.get("/rma/loa", async (req, res, next) => {
       `SELECT a.insightly_lead_id, d.id AS loa_document_id, d.title AS loa_title,
               d.status AS loa_status, d.updated_at AS loa_updated_at
        FROM lead_rma_assignments AS a
-       LEFT JOIN loa_documents AS d
-         ON d.insightly_lead_id = a.insightly_lead_id AND d.status = 'draft'
+       LEFT JOIN LATERAL (
+         SELECT document.id, document.title, document.status, document.updated_at
+         FROM loa_documents AS document
+         WHERE document.insightly_lead_id = a.insightly_lead_id
+           AND document.case_data IS NOT NULL
+           AND document.status = 'draft'
+         UNION ALL
+         SELECT final_document.id, final_document.title, final_document.status, final_document.updated_at
+         FROM loa_documents AS final_document
+         WHERE final_document.id = (
+           SELECT latest.id
+           FROM loa_documents AS latest
+           WHERE latest.insightly_lead_id = a.insightly_lead_id
+             AND latest.case_data IS NOT NULL
+             AND latest.status = 'final'
+           ORDER BY latest.updated_at DESC, latest.id DESC
+           LIMIT 1
+         )
+           AND NOT EXISTS (
+             SELECT 1
+             FROM loa_documents AS pending
+             WHERE pending.insightly_lead_id = a.insightly_lead_id
+               AND pending.case_data IS NOT NULL
+               AND pending.status = 'draft'
+           )
+       ) AS d ON true
        ${where}
        ORDER BY d.updated_at DESC NULLS LAST, a.assigned_at DESC`,
       params
