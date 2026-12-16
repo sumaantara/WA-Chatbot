@@ -50,6 +50,7 @@ export function permissionForRequest(req) {
     if (path.endsWith("/rma-assignment")) return "leads.assign_rma";
     if (/^\/leads\/[^/]+\/loa\/[^/]+\/studio$/.test(path)) return "summaries.manage";
     if (req.method === "POST" && /^\/leads\/[^/]+\/loa\/[^/]+\/draft$/.test(path)) return "summaries.manage";
+    if (req.method === "POST" && /^\/leads\/[^/]+\/loa\/[^/]+\/delete$/.test(path)) return "summaries.manage";
     return "leads.view";
   }
   if (path.startsWith("/bookings")) return req.method === "GET" ? "bookings.view" : "bookings.manage";
@@ -492,7 +493,20 @@ router.post("/leads/:id/loa", async (req, res, next) => {
 router.post("/leads/:id/loa/:loaId/delete", async (req, res, next) => {
   try {
     const { id: leadId, loaId } = req.params;
-    await query("DELETE FROM loa_documents WHERE id = $1 AND insightly_lead_id = $2", [loaId, leadId]);
+    const { rows } = await query(
+      `DELETE FROM loa_documents
+       WHERE id = $1 AND insightly_lead_id = $2
+         AND NOT (case_data IS NOT NULL AND status = 'final')
+       RETURNING id`,
+      [loaId, leadId]
+    );
+    if (!rows.length) {
+      const { rowCount } = await query(
+        "SELECT 1 FROM loa_documents WHERE id = $1 AND insightly_lead_id = $2 AND case_data IS NOT NULL AND status = 'final'",
+        [loaId, leadId]
+      );
+      if (rowCount) return res.redirect(`/leads/${leadId}?error=loa-final#loa`);
+    }
     res.redirect(`/leads/${leadId}?saved=deleted#loa`);
   } catch (err) {
     next(err);

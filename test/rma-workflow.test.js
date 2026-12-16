@@ -21,6 +21,11 @@ test("RMA routes require assignment-scoped review rather than manager permission
   assert.equal(permissionForRequest(request("GET", "/summaries")), "summaries.view");
   assert.equal(permissionForRequest(request("POST", "/leads/42/loa/9/finalize")), "loa.review");
   assert.equal(permissionForRequest(request("POST", "/leads/42/rma-assignment")), "leads.view");
+  assert.equal(permissionForRequest(request("POST", "/leads/42/loa/9/delete")), "leads.view");
+  assert.equal(
+    permissionForRequest({ method: "POST", path: "/leads/42/loa/9/delete", auth: { role: "case_manager" } }),
+    "summaries.manage",
+  );
 });
 
 test("assigning RMA access to a lead also grants lead viewing to case managers", () => {

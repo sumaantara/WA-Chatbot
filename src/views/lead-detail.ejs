@@ -25,6 +25,7 @@
   const errorMsg = {
     'rma-user': 'Pilih akun RMA yang aktif.',
     'rma-draft-pending': 'Tugaskan draft yang menunggu review ke RMA lain sebelum menghapus penugasan.',
+    'loa-final': 'LOA Studio yang sudah final tidak dapat dihapus agar riwayat persetujuannya tetap tersimpan.',
   }[error];
 %>
 <a class="back-link" href="<%= isRma ? '/rma/loa' : '/leads' %>"><%- icon('arrowLeft', 16) %> <%= isRma ? 'Review draft LOA' : 'Semua leads' %></a>
@@ -117,7 +118,7 @@
     </div>
 
     <div class="card" id="loa">
-      <div class="card-head"><div><h2>LOA (Letter of Offer/Advice)</h2><div class="sub">Teks atau link dokumen</div></div></div>
+      <div class="card-head"><div><h2>LOA (Letter of Offer/Advice)</h2><div class="sub">LOA Studio, teks, atau link dokumen</div></div></div>
       <div class="card-body">
         <% if (canAssignRma) { %>
           <form class="mb" method="post" action="/leads/<%= lead.id %>/rma-assignment">
@@ -134,16 +135,20 @@
           <p class="small muted" style="margin-top:0">RMA peninjau: <strong><%= rmaAssignment.display_name %></strong></p>
         <% } %>
         <% if (!loaDocuments.length) { %><p class="muted" style="margin-top:0">Belum ada LOA.</p><% } %>
-        <% loaDocuments.forEach(function (d) { %>
+        <% loaDocuments.forEach(function (d) {
+          const displayTitle = d.case_data && d.status === 'final'
+            ? String(d.title || 'LOA').replace(/^LOA draft/, 'LOA final')
+            : d.title || 'LOA';
+        %>
           <div class="summary-card">
-            <div class="summary-meta"><span class="badge b-gray plain"><%= d.kind === 'link' ? 'Link' : (d.case_data ? 'Draft Studio' : 'Teks') %></span><% if (d.case_data) { %><span class="badge <%= d.status === 'final' ? 'b-green' : 'b-amber' %>"><%= d.status === 'final' ? 'Final' : 'Menunggu review RMA' %></span><% } %><span><%= fmt.fmtDateTime(d.updated_at || d.created_at) %></span></div>
-            <div class="summary-title"><%= d.title || 'LOA' %></div>
+            <div class="summary-meta"><span class="badge b-gray plain"><%= d.kind === 'link' ? 'Link' : (d.case_data ? (d.status === 'final' ? 'LOA Studio' : 'Draft Studio') : 'Teks') %></span><% if (d.case_data) { %><span class="badge <%= d.status === 'final' ? 'b-green' : 'b-amber' %>"><%= d.status === 'final' ? 'Final' : 'Menunggu review RMA' %></span><% } %><span><%= fmt.fmtDateTime(d.updated_at || d.created_at) %></span></div>
+            <div class="summary-title"><%= displayTitle %></div>
             <% if (d.case_data) { %>
-              <p class="small muted">Data draft disimpan di dashboard. RMA perlu meninjau isi dan menyetujui sebelum final.</p>
+              <p class="small muted"><%= d.status === 'final' ? 'Dokumen final disimpan di dashboard; status persetujuannya tercatat.' : 'Draft disimpan di dashboard. RMA perlu meninjau isi dan menyetujui sebelum final.' %></p>
               <% if (d.status === 'draft' && (isRma || can('summaries.manage'))) { %><a class="btn btn-ghost btn-sm mt" href="/leads/<%= lead.id %>/loa/<%= d.id %>/studio"><%= isRma ? 'Tinjau dan finalisasi' : 'Lanjutkan draft' %></a><% } %>
               <% if (d.status === 'final' && d.finalized_at) { %><p class="small muted">Disetujui oleh <%= d.finalized_by_name || 'RMA' %> pada <%= fmt.fmtDateTime(d.finalized_at) %>.</p><% } %>
             <% } else if (d.kind === 'link') { %><a href="<%= d.link_url %>" target="_blank" rel="noopener"><%= d.link_url %></a><% } else { %><div class="pre mt" style="margin-top:6px"><%= d.content %></div><% } %>
-            <% if (!isRma) { %><form class="mt" style="margin-top:8px" method="post" action="/leads/<%= lead.id %>/loa/<%= d.id %>/delete" onsubmit="return confirm('Hapus LOA ini?')"><button class="btn-link danger small" type="submit">Hapus</button></form><% } %>
+            <% if (!isRma && can('summaries.manage') && !(d.case_data && d.status === 'final')) { %><form class="mt" style="margin-top:8px" method="post" action="/leads/<%= lead.id %>/loa/<%= d.id %>/delete" onsubmit="return confirm('Hapus LOA ini?')"><button class="btn-link danger small" type="submit">Hapus</button></form><% } %>
           </div>
         <% }) %>
         <% if (!isRma) { %><details class="expander mt">
