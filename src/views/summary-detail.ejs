@@ -218,12 +218,14 @@
       input.setAttribute('aria-expanded', 'false');
     }
 
-    function filterResults() {
-      var terms = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-      leadId.value = '';
-      clearLead.value = 'false';
+    function filterResults(showAll) {
+      var terms = showAll ? [] : input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      if (!showAll) {
+        leadId.value = '';
+        clearLead.value = 'false';
+      }
       if (clearButton) clearButton.hidden = false;
-      if (!terms.length) {
+      if (!terms.length && !showAll) {
         options.forEach(function (option) { option.hidden = true; });
         empty.hidden = true;
         hideResults();
@@ -232,7 +234,7 @@
 
       var shown = 0;
       options.forEach(function (option) {
-        var matches = terms.every(function (term) { return option.dataset.search.indexOf(term) !== -1; });
+        var matches = !terms.length || terms.every(function (term) { return option.dataset.search.indexOf(term) !== -1; });
         option.hidden = !matches || shown >= 10;
         if (matches && shown < 10) shown += 1;
       });
@@ -241,7 +243,8 @@
       input.setAttribute('aria-expanded', 'true');
     }
 
-    input.addEventListener('input', filterResults);
+    input.addEventListener('focus', function () { filterResults(true); });
+    input.addEventListener('input', function () { filterResults(false); });
     input.addEventListener('keydown', function (event) {
       if (event.key === 'Escape') {
         hideResults();
