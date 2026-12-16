@@ -149,6 +149,8 @@ test("adds safe dashboard save and RMA finalization controls to a saved LOA case
   assert.match(html, /window\.restoreCase\(settings\.caseData\)/);
   assert.match(html, /\/leads\/42\/loa\/9\/draft/);
   assert.match(html, /\/leads\/42\/loa\/9\/finalize/);
+  assert.match(html, /response\.headers\.get\("content-type"\)/);
+  assert.match(html, /draft belum tersimpan/);
   assert.match(html, /Setujui & finalkan/);
   assert.doesNotMatch(html, /<\/script><script>alert\('x'\)<\/script>/);
   assert.match(html, /\\u003c\/script\\u003e/);

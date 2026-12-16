@@ -138,6 +138,13 @@ export function buildLoaStudioDocument(template, summary = {}, integration = {})
           headers: { "Content-Type": "application/json", "Accept": "application/json" },
           body: JSON.stringify({ caseData }),
         });
+        const contentType = response.headers.get("content-type") || "";
+        if (!contentType.includes("application/json")) {
+          if (response.redirected && new URL(response.url).pathname === "/login") {
+            throw new Error("Sesi dashboard berakhir. Login kembali lalu ulangi penyimpanan.");
+          }
+          throw new Error("Server memberi respons tidak terduga (HTTP " + response.status + "); draft belum tersimpan.");
+        }
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || "Draft tidak dapat disimpan.");
         if (action === "finalize") {

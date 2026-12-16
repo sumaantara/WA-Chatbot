@@ -1439,7 +1439,8 @@ router.post("/summaries/:sid/loa/draft", async (req, res, next) => {
        WHERE EXISTS (
          SELECT 1 FROM lead_rma_assignments WHERE insightly_lead_id = $1
        )
-       ON CONFLICT (meeting_summary_id) WHERE status = 'draft'
+       ON CONFLICT (meeting_summary_id)
+         WHERE status = 'draft' AND meeting_summary_id IS NOT NULL
        DO NOTHING
        RETURNING id`,
       [
