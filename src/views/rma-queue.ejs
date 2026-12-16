@@ -1,0 +1,38 @@
+<%- include('partials/top') %>
+
+<div class="page-head">
+  <div>
+    <h1>Review draft LOA</h1>
+    <p>Lead yang ditugaskan kepada Anda dan status draft LOA-nya.</p>
+  </div>
+</div>
+
+<div class="card">
+  <% if (!items.length) { %>
+    <div class="empty"><%- icon('file', 30) %><strong>Belum ada lead yang ditugaskan</strong>Hubungi Case Manager untuk menerima penugasan.</div>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Lead</th><th>Draft LOA</th><th>Pembaruan</th><th></th></tr></thead>
+        <tbody>
+          <% items.forEach(function (item) { %>
+            <tr>
+              <td><a class="name" href="/leads/<%= item.leadId %>"><%= item.leadName %></a><div class="small muted"><%= item.leadEmail %></div></td>
+              <td><% if (item.loaDocumentId) { %><span class="badge b-amber">Menunggu review</span><div class="small"><%= item.loaTitle || 'Draft LOA' %></div><% } else { %><span class="muted small">Belum ada draft</span><% } %></td>
+              <td class="small muted"><%= item.loaUpdatedAt ? fmt.fmtDateTime(item.loaUpdatedAt) : '—' %></td>
+              <td>
+                <% if (item.loaDocumentId) { %>
+                  <a class="btn btn-primary btn-sm" href="/leads/<%= item.leadId %>/loa/<%= item.loaDocumentId %>/studio">Tinjau draft</a>
+                <% } else { %>
+                  <a class="btn btn-ghost btn-sm" href="/leads/<%= item.leadId %>">Buka lead</a>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('partials/bottom') %>

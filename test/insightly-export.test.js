@@ -134,6 +134,26 @@ test("prefills an editable LOA draft without exposing meeting notes as client ad
   assert.match(html, /09 Dec 2026/);
 });
 
+test("adds safe dashboard save and RMA finalization controls to a saved LOA case", () => {
+  const caseData = {
+    schema: "ONEderlandDocumentStudio",
+    version: 8,
+    fields: { v8RawNotes: "</script><script>alert('x')</script>" },
+  };
+  const html = buildLoaStudioDocument("<html><body><div class=\"adminbtns\"></div></body></html>", {}, {
+    caseData,
+    saveUrl: "/leads/42/loa/9/draft",
+    finalizeUrl: "/leads/42/loa/9/finalize",
+  });
+
+  assert.match(html, /window\.restoreCase\(settings\.caseData\)/);
+  assert.match(html, /\/leads\/42\/loa\/9\/draft/);
+  assert.match(html, /\/leads\/42\/loa\/9\/finalize/);
+  assert.match(html, /Setujui & finalkan/);
+  assert.doesNotMatch(html, /<\/script><script>alert\('x'\)<\/script>/);
+  assert.match(html, /\\u003c\/script\\u003e/);
+});
+
 test("rejects LOA templates without a closing body tag", () => {
   assert.throws(
     () => buildLoaStudioDocument("<html></html>", {}),

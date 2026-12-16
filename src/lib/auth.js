@@ -5,6 +5,8 @@ import { pool, query } from "./db.js";
 const scrypt = promisify(crypto.scrypt);
 
 export const PERMISSIONS = [
+  { key: "leads.view", label: "Lihat Leads", description: "Buka detail lead di Insightly melalui dashboard." },
+  { key: "leads.assign_rma", label: "Tugaskan lead ke RMA", description: "Tetapkan RMA yang akan meninjau draft LOA." },
   { key: "summaries.view", label: "Lihat Meeting Summary", description: "Buka inbox dan detail meeting summary." },
   { key: "summaries.manage", label: "Kelola Meeting Summary", description: "Hubungkan dan ekspor summary ke Insightly, serta buat draft LOA." },
   { key: "tickets.view", label: "Lihat tiket", description: "Buka tabel tiket dan detailnya." },
@@ -13,6 +15,8 @@ export const PERMISSIONS = [
   { key: "tickets.soft_delete", label: "Hapus tiket", description: "Memindahkan tiket ke riwayat hapus." },
   { key: "tickets.restore", label: "Pulihkan tiket", description: "Memulihkan tiket dari riwayat hapus." },
 ];
+
+export const RMA_PERMISSIONS = ["loa.review"];
 
 export const CASE_MANAGER_CATEGORIES = [
   { key: "family_visa", label: "Family Visa" },
@@ -30,7 +34,14 @@ export function normalizePermissions(value) {
   ) {
     normalized.unshift("tickets.view");
   }
+  if (normalized.includes("leads.assign_rma") && !normalized.includes("leads.view")) {
+    normalized.unshift("leads.view");
+  }
   return normalized;
+}
+
+export function permissionsForRole(role, permissions) {
+  return role === "rma" ? [...RMA_PERMISSIONS] : normalizePermissions(permissions);
 }
 
 export async function hashPassword(password) {
@@ -69,7 +80,7 @@ export async function authenticateUser(username, password) {
 
   if (!pool || !username || !password) return null;
   const result = await query(
-    `SELECT id, username, display_name, case_manager_category, password_hash, permissions, auth_version
+    `SELECT id, username, display_name, case_manager_category, password_hash, role, permissions, auth_version
      FROM dashboard_users
      WHERE lower(username) = lower($1)
        AND is_active = true
@@ -84,8 +95,8 @@ export async function authenticateUser(username, password) {
     username: user.username,
     displayName: user.display_name,
     caseManagerCategory: user.case_manager_category,
-    role: "case_manager",
-    permissions: normalizePermissions(user.permissions),
+    role: user.role,
+    permissions: permissionsForRole(user.role, user.permissions),
     authVersion: user.auth_version,
   };
 }
@@ -106,16 +117,16 @@ export async function loadAuthContext(req, res, next) {
       permissions: PERMISSIONS.map((permission) => permission.key),
       isSuperAdmin: true,
     };
-  } else if (req.session?.role === "case_manager" && req.session.userId && pool) {
+  } else if (["case_manager", "rma"].includes(req.session?.role) && req.session.userId && pool) {
     try {
       const result = await query(
-        `SELECT username, display_name, case_manager_category, permissions, is_active, auth_version
+        `SELECT username, display_name, case_manager_category, role, permissions, is_active, auth_version
          FROM dashboard_users
          WHERE id = $1`,
         [req.session.userId]
       );
       const user = result.rows[0];
-      if (!user || !user.is_active || user.auth_version !== req.session.authVersion) {
+      if (!user || !user.is_active || user.auth_version !== req.session.authVersion || user.role !== req.session.role) {
         return req.session.destroy((err) => {
           if (err) return next(err);
           res.redirect("/login");
@@ -126,8 +137,8 @@ export async function loadAuthContext(req, res, next) {
         username: user.username,
         displayName: user.display_name,
         caseManagerCategory: user.case_manager_category,
-        role: "case_manager",
-        permissions: normalizePermissions(user.permissions),
+        role: user.role,
+        permissions: permissionsForRole(user.role, user.permissions),
         isSuperAdmin: false,
       };
     } catch (err) {
@@ -144,6 +155,7 @@ export async function loadAuthContext(req, res, next) {
   res.locals.displayName = req.auth.displayName;
   res.locals.caseManagerCategory = req.auth.caseManagerCategory || null;
   res.locals.role = req.auth.role;
+  res.locals.isRma = req.auth.role === "rma";
   res.locals.isSuperAdmin = req.auth.isSuperAdmin;
   res.locals.permissions = req.auth.permissions;
   res.locals.can = (permission) => req.auth.isSuperAdmin || req.auth.permissions.includes(permission);
@@ -151,6 +163,7 @@ export async function loadAuthContext(req, res, next) {
 }
 
 export function defaultPathFor(user) {
+  if (user.role === "rma") return "/rma/loa";
   if (user.role === "super_admin" ||
       user.username === (process.env.DASHBOARD_USERNAME || "admin")) return "/";
   if (user.permissions.includes("tickets.view")) return "/tickets";

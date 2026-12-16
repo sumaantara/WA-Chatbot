@@ -19,11 +19,18 @@
     linked: ['success', 'Summary berhasil dihubungkan ke lead ini.'],
     deleted: ['success', 'Data dihapus.'],
     'error-empty': ['error', 'Isian wajib masih kosong.'],
+    'rma-assigned': ['success', 'RMA berhasil ditugaskan ke lead ini.'],
+    'rma-unassigned': ['success', 'Penugasan RMA dihapus.'],
   }[saved];
+  const errorMsg = {
+    'rma-user': 'Pilih akun RMA yang aktif.',
+    'rma-draft-pending': 'Tugaskan draft yang menunggu review ke RMA lain sebelum menghapus penugasan.',
+  }[error];
 %>
-<a class="back-link" href="/leads"><%- icon('arrowLeft', 16) %> Semua leads</a>
+<a class="back-link" href="<%= isRma ? '/rma/loa' : '/leads' %>"><%- icon('arrowLeft', 16) %> <%= isRma ? 'Review draft LOA' : 'Semua leads' %></a>
 
 <% if (savedMsg) { %><div class="alert alert-<%= savedMsg[0] %>"><%- icon(savedMsg[0] === 'success' ? 'check' : 'alert') %><div><%= savedMsg[1] %></div></div><% } %>
+<% if (errorMsg) { %><div class="alert alert-error"><%- icon('alert') %><div><%= errorMsg %></div></div><% } %>
 <% if (dbError) { %><div class="alert alert-error"><%- icon('database') %><div><%= dbError %></div></div><% } %>
 
 <div class="card">
@@ -73,12 +80,12 @@
             <div class="inline-flex mt" style="margin-top:10px">
               <a class="btn btn-ghost btn-sm" href="/summaries/<%= s.id %>">Baca lengkap</a>
               <% if (s.external_url) { %><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="<%= s.external_url %>"><%- icon('external', 14) %> Buka di Granola</a><% } %>
-              <form class="inline-form" method="post" action="/leads/<%= lead.id %>/meeting-summary/<%= s.id %>/delete" onsubmit="return confirm('Hapus meeting summary ini?')"><button class="btn-link danger small" type="submit">Hapus</button></form>
+              <% if (!isRma) { %><form class="inline-form" method="post" action="/leads/<%= lead.id %>/meeting-summary/<%= s.id %>/delete" onsubmit="return confirm('Hapus meeting summary ini?')"><button class="btn-link danger small" type="submit">Hapus</button></form><% } %>
             </div>
           </div>
         <% }) %>
 
-        <% if (unmatchedSummaries.length) { %>
+        <% if (!isRma && unmatchedSummaries.length) { %>
           <form class="mt" method="post" action="/leads/<%= lead.id %>/attach-summary">
             <input type="hidden" name="lead_name" value="<%= lead.name %>"><input type="hidden" name="lead_email" value="<%= lead.email || '' %>">
             <label>Hubungkan summary Granola yang belum terhubung</label>
@@ -91,7 +98,7 @@
           </form>
         <% } %>
 
-        <details class="expander mt">
+        <% if (!isRma) { %><details class="expander mt">
           <summary><%- icon('plus', 16) %> Tambah meeting summary manual</summary>
           <div class="expander-body">
             <form method="post" action="/leads/<%= lead.id %>/meeting-summary">
@@ -105,23 +112,41 @@
               <button class="btn btn-primary" type="submit">Simpan summary</button>
             </form>
           </div>
-        </details>
+        </details><% } %>
       </div>
     </div>
 
     <div class="card" id="loa">
       <div class="card-head"><div><h2>LOA (Letter of Offer/Advice)</h2><div class="sub">Teks atau link dokumen</div></div></div>
       <div class="card-body">
+        <% if (canAssignRma) { %>
+          <form class="mb" method="post" action="/leads/<%= lead.id %>/rma-assignment">
+            <label for="lead-rma-assignment">RMA peninjau LOA</label>
+            <div class="inline-flex">
+              <select id="lead-rma-assignment" name="rma_user_id">
+                <option value="">— Belum ditugaskan —</option>
+                <% rmaUsers.forEach(function (rmaUser) { %><option value="<%= rmaUser.id %>" <%= rmaAssignment && String(rmaAssignment.rma_user_id) === String(rmaUser.id) ? 'selected' : '' %>><%= rmaUser.display_name %></option><% }) %>
+              </select>
+              <button class="btn btn-ghost" type="submit">Simpan RMA</button>
+            </div>
+          </form>
+        <% } else if (rmaAssignment) { %>
+          <p class="small muted" style="margin-top:0">RMA peninjau: <strong><%= rmaAssignment.display_name %></strong></p>
+        <% } %>
         <% if (!loaDocuments.length) { %><p class="muted" style="margin-top:0">Belum ada LOA.</p><% } %>
         <% loaDocuments.forEach(function (d) { %>
           <div class="summary-card">
-            <div class="summary-meta"><span class="badge b-gray plain"><%= d.kind === 'link' ? 'Link' : 'Teks' %></span><span><%= fmt.fmtDateTime(d.created_at) %></span></div>
+            <div class="summary-meta"><span class="badge b-gray plain"><%= d.kind === 'link' ? 'Link' : (d.case_data ? 'Draft Studio' : 'Teks') %></span><% if (d.case_data) { %><span class="badge <%= d.status === 'final' ? 'b-green' : 'b-amber' %>"><%= d.status === 'final' ? 'Final' : 'Menunggu review RMA' %></span><% } %><span><%= fmt.fmtDateTime(d.updated_at || d.created_at) %></span></div>
             <div class="summary-title"><%= d.title || 'LOA' %></div>
-            <% if (d.kind === 'link') { %><a href="<%= d.link_url %>" target="_blank" rel="noopener"><%= d.link_url %></a><% } else { %><div class="pre mt" style="margin-top:6px"><%= d.content %></div><% } %>
-            <form class="mt" style="margin-top:8px" method="post" action="/leads/<%= lead.id %>/loa/<%= d.id %>/delete" onsubmit="return confirm('Hapus LOA ini?')"><button class="btn-link danger small" type="submit">Hapus</button></form>
+            <% if (d.case_data) { %>
+              <p class="small muted">Data draft disimpan di dashboard. RMA perlu meninjau isi dan menyetujui sebelum final.</p>
+              <% if (d.status === 'draft' && (isRma || can('summaries.manage'))) { %><a class="btn btn-ghost btn-sm mt" href="/leads/<%= lead.id %>/loa/<%= d.id %>/studio"><%= isRma ? 'Tinjau dan finalisasi' : 'Lanjutkan draft' %></a><% } %>
+              <% if (d.status === 'final' && d.finalized_at) { %><p class="small muted">Disetujui oleh <%= d.finalized_by_name || 'RMA' %> pada <%= fmt.fmtDateTime(d.finalized_at) %>.</p><% } %>
+            <% } else if (d.kind === 'link') { %><a href="<%= d.link_url %>" target="_blank" rel="noopener"><%= d.link_url %></a><% } else { %><div class="pre mt" style="margin-top:6px"><%= d.content %></div><% } %>
+            <% if (!isRma) { %><form class="mt" style="margin-top:8px" method="post" action="/leads/<%= lead.id %>/loa/<%= d.id %>/delete" onsubmit="return confirm('Hapus LOA ini?')"><button class="btn-link danger small" type="submit">Hapus</button></form><% } %>
           </div>
         <% }) %>
-        <details class="expander mt">
+        <% if (!isRma) { %><details class="expander mt">
           <summary><%- icon('plus', 16) %> Tambah LOA</summary>
           <div class="expander-body">
             <form method="post" action="/leads/<%= lead.id %>/loa">
@@ -135,7 +160,7 @@
               <button class="btn btn-primary" type="submit">Simpan LOA</button>
             </form>
           </div>
-        </details>
+        </details><% } %>
       </div>
     </div>
   </div>
@@ -158,12 +183,12 @@
             <div class="muted small"><%= b.rma_name || '' %><%= b.rma_name && b.appointment_at ? ' · ' : '' %><%= b.appointment_at ? fmt.fmtDateTime(b.appointment_at) : '' %></div>
             <div class="small"><%= fmt.fmtMoney(fmt.bookingAmount(b), b.currency) %> · <span class="muted"><%= b.source === 'manual' ? 'dicatat manual' : 'Acuity' %></span>
               <% if (b.source === 'manual') { %>
-                <form class="inline-form" method="post" action="/bookings/<%= b.id %>/delete" onsubmit="return confirm('Hapus catatan pembayaran manual ini?')"><input type="hidden" name="back" value="/leads/<%= lead.id %>?saved=deleted#payment"><button class="btn-link danger small" type="submit">Hapus</button></form>
+                <% if (!isRma) { %><form class="inline-form" method="post" action="/bookings/<%= b.id %>/delete" onsubmit="return confirm('Hapus catatan pembayaran manual ini?')"><input type="hidden" name="back" value="/leads/<%= lead.id %>?saved=deleted#payment"><button class="btn-link danger small" type="submit">Hapus</button></form><% } %>
               <% } %>
             </div>
           </div>
         <% }) %>
-        <details class="expander mt">
+        <% if (!isRma) { %><details class="expander mt">
           <summary><%- icon('plus', 16) %> Tandai sudah bayar (manual)</summary>
           <div class="expander-body">
             <form method="post" action="/leads/<%= lead.id %>/mark-paid">
@@ -178,29 +203,31 @@
               <button class="btn btn-success" type="submit">Simpan pembayaran</button>
             </form>
           </div>
-        </details>
+        </details><% } %>
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-head"><div><h2>Aktivitas di bot WhatsApp</h2></div></div>
-      <div class="card-body">
-        <% if (!c) { %>
-          <p class="muted" style="margin:0">Data chat kontak ini belum tersinkron dari bot (sinkron bot belum aktif, atau email lead berbeda dengan yang tercatat di bot).</p>
-        <% } else { %>
-          <dl class="kv">
-            <dt>Chat pertama</dt><dd><%= fmt.fmtDateTime(c.first_seen_at) %></dd>
-            <dt>Chat terakhir</dt><dd><%= fmt.timeAgo(c.last_seen_at) %></dd>
-            <dt>Jumlah pesan</dt><dd><%= fmt.fmtNumber(c.user_message_count) %></dd>
-            <dt>Kategori visa</dt><dd><%= fmt.visaLabel(c.visa_category) || '—' %></dd>
-            <dt>CV</dt><dd><%= c.cv_received_at ? 'Diterima ' + fmt.fmtDate(c.cv_received_at) : 'Belum' %></dd>
-            <dt>Screening CV</dt><dd><%= c.cv_screening_eligible == null ? '—' : (c.cv_screening_eligible ? 'Eligible' : 'Perlu cek manual') %></dd>
-            <dt>Qualified</dt><dd><%= c.qualified_at ? fmt.fmtDate(c.qualified_at) : '—' %></dd>
-            <dt>Dokumen</dt><dd><%= (c.uploaded_document_types || []).join(', ') || '—' %></dd>
-          </dl>
-        <% } %>
+    <% if (!isRma) { %>
+      <div class="card">
+        <div class="card-head"><div><h2>Aktivitas di bot WhatsApp</h2></div></div>
+        <div class="card-body">
+          <% if (!c) { %>
+            <p class="muted" style="margin:0">Data chat kontak ini belum tersinkron dari bot (sinkron bot belum aktif, atau email lead berbeda dengan yang tercatat di bot).</p>
+          <% } else { %>
+            <dl class="kv">
+              <dt>Chat pertama</dt><dd><%= fmt.fmtDateTime(c.first_seen_at) %></dd>
+              <dt>Chat terakhir</dt><dd><%= fmt.timeAgo(c.last_seen_at) %></dd>
+              <dt>Jumlah pesan</dt><dd><%= fmt.fmtNumber(c.user_message_count) %></dd>
+              <dt>Kategori visa</dt><dd><%= fmt.visaLabel(c.visa_category) || '—' %></dd>
+              <dt>CV</dt><dd><%= c.cv_received_at ? 'Diterima ' + fmt.fmtDate(c.cv_received_at) : 'Belum' %></dd>
+              <dt>Screening CV</dt><dd><%= c.cv_screening_eligible == null ? '—' : (c.cv_screening_eligible ? 'Eligible' : 'Perlu cek manual') %></dd>
+              <dt>Qualified</dt><dd><%= c.qualified_at ? fmt.fmtDate(c.qualified_at) : '—' %></dd>
+              <dt>Dokumen</dt><dd><%= (c.uploaded_document_types || []).join(', ') || '—' %></dd>
+            </dl>
+          <% } %>
+        </div>
       </div>
-    </div>
+    <% } %>
 
     <% if (summaryBody) { %>
     <div class="card">
@@ -209,13 +236,15 @@
     </div>
     <% } %>
 
-    <div class="card">
-      <div class="card-body">
-        <form method="post" action="/leads/<%= lead.id %>/delete-from-insightly" onsubmit="return confirm('Hapus lead ini dari Insightly? Tindakan ini tidak bisa dibatalkan. Gunakan hanya untuk lead tes.')">
-          <button class="btn btn-danger btn-sm" type="submit"><%- icon('trash', 14) %> Hapus lead tes dari Insightly</button>
-        </form>
+    <% if (!isRma) { %>
+      <div class="card">
+        <div class="card-body">
+          <form method="post" action="/leads/<%= lead.id %>/delete-from-insightly" onsubmit="return confirm('Hapus lead ini dari Insightly? Tindakan ini tidak bisa dibatalkan. Gunakan hanya untuk lead tes.')">
+            <button class="btn btn-danger btn-sm" type="submit"><%- icon('trash', 14) %> Hapus lead tes dari Insightly</button>
+          </form>
+        </div>
       </div>
-    </div>
+    <% } %>
   </div>
 </div>
 <%- include('partials/bottom') %>

@@ -1,5 +1,5 @@
 <%- include('partials/top') %>
-<a class="back-link" href="/summaries"><%- icon('arrowLeft', 16) %> Semua meeting summary</a>
+<a class="back-link" href="<%= isRma && lead ? '/leads/' + lead.id : '/summaries' %>"><%- icon('arrowLeft', 16) %> <%= isRma ? 'Kembali ke lead' : 'Semua meeting summary' %></a>
 <% if (saved === 'linked') { %><div class="alert alert-success"><%- icon('check') %><div>Summary dihubungkan ke lead.</div></div><% } %>
 <% if (saved === 'exported') { %><div class="alert alert-success"><%- icon('check') %><div>Meeting summary berhasil diekspor sebagai Note ke Insightly.</div></div><% } %>
 <% if (saved === 'export-updated') { %><div class="alert alert-success"><%- icon('check') %><div>Note meeting summary di Insightly berhasil diperbarui.</div></div><% } %>
@@ -7,6 +7,7 @@
 <% if (error === 'exported-link') { %><div class="alert alert-error"><div>Lead tidak dapat dipindahkan setelah summary diekspor. Note yang sudah terkirim tetap tertaut pada Lead sebelumnya.</div></div><% } %>
 <% if (error === 'insightly-export') { %><div class="alert alert-error"><div>Ekspor ke Insightly gagal. Periksa konfigurasi dan log server, lalu coba lagi; ekspor ulang akan memperbarui Note yang sama jika sudah tercatat.</div></div><% } %>
 <% if (error === 'loa-not-ready') { %><div class="alert alert-error"><div>Ekspor summary ke Insightly harus berhasil sebelum draft LOA dapat dibuat.</div></div><% } %>
+<% if (error === 'loa-unassigned') { %><div class="alert alert-error"><div>Tugaskan RMA pada detail lead sebelum membuat draft LOA.</div></div><% } %>
 
 <div class="page-head">
   <div>
@@ -44,41 +45,58 @@
         <div class="card-body prose"><div class="pre small source-summary-text"><%= summary.source_summary %></div></div>
       </div>
     <% } %>
-    <div class="card">
-      <div class="card-head">
-        <div>
-          <h2>Preview draft Letter of Advice</h2>
-          <div class="sub">Pratinjau saja — belum disimpan atau diterbitkan sebagai LOA.</div>
+    <% if (!isRma) { %>
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Preview draft Letter of Advice</h2>
+            <div class="sub">Pratinjau saja — belum disimpan atau diterbitkan sebagai LOA.</div>
+          </div>
+        </div>
+        <div class="card-body">
+          <p class="small muted">
+            Kerangka umum untuk ditinjau konsultan, bukan format resmi universal Australia atau nasihat hukum.
+            Verifikasi seluruh fakta dan lengkapi terms, biaya, risiko, serta rekomendasi sebelum digunakan.
+          </p>
+          <h3>DRAFT — LETTER OF ADVICE</h3>
+          <dl class="details-list">
+            <dt>Klien</dt><dd><%= loaPreview.clientName %></dd>
+            <dt>Kategori</dt><dd><%= loaPreview.category %></dd>
+            <dt>Tanggal konsultasi</dt><dd><%= loaPreview.meetingDate %></dd>
+            <dt>Disiapkan oleh</dt><dd><%= loaPreview.consultantName %></dd>
+          </dl>
+          <% loaPreview.sections.forEach(function (section) { %>
+            <h3><%= section.title %></h3>
+            <div class="pre small"><%= section.content %></div>
+          <% }) %>
+          <h3>Fees, assumptions and next steps</h3>
+          <p class="small muted">Perlu dilengkapi dan diverifikasi oleh konsultan. Informasi ini tidak dibuat otomatis dari ringkasan.</p>
+          <h3>Acceptance and review</h3>
+          <p class="small muted">Perlu ditinjau dan disetujui sebelum dokumen final diterbitkan.</p>
+          <% if (loaPreview.missingItems.length) { %>
+            <h3>Informasi yang belum tersedia</h3>
+            <ul class="small">
+              <% loaPreview.missingItems.forEach(function (item) { %><li><%= item %></li><% }) %>
+            </ul>
+          <% } %>
         </div>
       </div>
-      <div class="card-body">
-        <p class="small muted">
-          Kerangka umum untuk ditinjau konsultan, bukan format resmi universal Australia atau nasihat hukum.
-          Verifikasi seluruh fakta dan lengkapi terms, biaya, risiko, serta rekomendasi sebelum digunakan.
-        </p>
-        <h3>DRAFT — LETTER OF ADVICE</h3>
-        <dl class="details-list">
-          <dt>Klien</dt><dd><%= loaPreview.clientName %></dd>
-          <dt>Kategori</dt><dd><%= loaPreview.category %></dd>
-          <dt>Tanggal konsultasi</dt><dd><%= loaPreview.meetingDate %></dd>
-          <dt>Disiapkan oleh</dt><dd><%= loaPreview.consultantName %></dd>
-        </dl>
-        <% loaPreview.sections.forEach(function (section) { %>
-          <h3><%= section.title %></h3>
-          <div class="pre small"><%= section.content %></div>
-        <% }) %>
-        <h3>Fees, assumptions and next steps</h3>
-        <p class="small muted">Perlu dilengkapi dan diverifikasi oleh konsultan. Informasi ini tidak dibuat otomatis dari ringkasan.</p>
-        <h3>Acceptance and review</h3>
-        <p class="small muted">Perlu ditinjau dan disetujui sebelum dokumen final diterbitkan.</p>
-        <% if (loaPreview.missingItems.length) { %>
-          <h3>Informasi yang belum tersedia</h3>
-          <ul class="small">
-            <% loaPreview.missingItems.forEach(function (item) { %><li><%= item %></li><% }) %>
-          </ul>
-        <% } %>
+    <% } else { %>
+      <div class="card">
+        <div class="card-head"><h2>Draft Letter of Advice tersimpan</h2></div>
+        <div class="card-body">
+          <% if (loaDraftId) { %>
+            <p class="small muted">Buka dokumen yang tersimpan untuk meninjau isi lengkap dan status pemeriksaannya.</p>
+            <a class="btn btn-primary" href="/leads/<%= summary.insightly_lead_id %>/loa/<%= loaDraftId %>/studio">Tinjau draft LOA</a>
+          <% } else if (loaDocument && loaDocument.status === 'final') { %>
+            <p class="small muted">LOA untuk meeting ini sudah difinalkan. Status persetujuan dan dokumen tercatat pada detail lead.</p>
+            <a class="btn btn-ghost" href="/leads/<%= summary.insightly_lead_id %>#loa">Lihat status LOA final</a>
+          <% } else { %>
+            <p class="small muted">Belum ada draft LOA tersimpan untuk meeting summary ini. Hubungi Case Manager untuk membuat draft.</p>
+          <% } %>
+        </div>
       </div>
-    </div>
+    <% } %>
     <% if (summary.personal_notes && summary.personal_notes !== summary.summary) { %>
       <div class="card">
         <div class="card-head"><div><h2>Catatan pribadi RMA</h2><div class="sub">Personal notes dari Granola</div></div></div>
@@ -106,7 +124,7 @@
         <% } else { %>
           <p class="muted" style="margin-top:0">Summary ini belum terhubung ke lead manapun<%= summary.lead_email ? ' (email client terdeteksi: ' + summary.lead_email + ')' : '' %>.</p>
         <% } %>
-        <% if (!summary.insightly_note_id) { %>
+        <% if (!isRma && !summary.insightly_note_id) { %>
           <form class="mt" method="post" action="/summaries/<%= summary.id %>/link">
             <label><%= summary.insightly_lead_id ? 'Pindahkan ke lead lain' : 'Hubungkan ke lead' %></label>
             <select name="lead_id">
@@ -116,20 +134,20 @@
             <% if (suggestedLeadId) { %><p class="small muted">Lead terdeteksi dari kode tiket pada summary. Klik Simpan untuk menghubungkan.</p><% } %>
             <button class="btn btn-primary mt" type="submit" style="width:100%"><%- icon('link', 15) %> Simpan</button>
           </form>
-        <% } else { %>
+        <% } else if (summary.insightly_note_id) { %>
           <p class="small muted mt">Lead dikunci agar Note yang sudah diekspor tetap tertaut pada klien yang benar.</p>
         <% } %>
         <% if (summary.insightly_lead_id) { %>
           <% if (summary.insightly_note_id && summary.insightly_exported_at) { %>
             <p class="small muted mt">Terakhir disinkronkan: <%= fmt.fmtDateTime(summary.insightly_exported_at) %></p>
           <% } %>
-          <form class="mt" method="post" action="/summaries/<%= summary.id %>/export-insightly">
+          <% if (!isRma) { %><form class="mt" method="post" action="/summaries/<%= summary.id %>/export-insightly">
             <button class="btn btn-primary" type="submit" style="width:100%" onclick="return confirm('<%= summary.insightly_note_id ? 'Perbarui' : 'Ekspor' %> meeting summary sebagai Note pada Lead ini di Insightly?')">
               <%- icon('external', 15) %> <%= summary.insightly_note_id ? 'Perbarui di Insightly' : 'Ekspor ke Insightly' %>
             </button>
-          </form>
-          <% if (can('summaries.manage') && summary.insightly_note_id && summary.insightly_exported_at) { %>
-            <a class="btn btn-ghost mt" href="/summaries/<%= summary.id %>/loa" target="_blank" rel="noopener" style="width:100%"><%- icon('file', 15) %> Generate draft LOA</a>
+          </form><% } %>
+          <% if (!isRma && can('summaries.manage') && summary.insightly_note_id && summary.insightly_exported_at) { %>
+            <a class="btn btn-ghost mt" href="/summaries/<%= summary.id %>/loa" target="_blank" rel="noopener" style="width:100%"><%- icon('file', 15) %> <%= loaDraftId ? 'Lanjutkan draft LOA' : 'Generate draft LOA' %></a>
             <p class="small muted">Catatan meeting hanya menjadi referensi internal; RMA perlu melengkapi dan meninjau nasihat sebelum final.</p>
           <% } %>
         <% } %>
@@ -138,9 +156,9 @@
     <% if (summary.attendees) { %>
       <div class="card"><div class="card-head"><h2>Peserta meeting</h2></div><div class="card-body small"><%= summary.attendees %></div></div>
     <% } %>
-    <div class="card"><div class="card-body">
+    <% if (!isRma) { %><div class="card"><div class="card-body">
       <form method="post" action="/summaries/<%= summary.id %>/delete" onsubmit="return confirm('Hapus meeting summary ini?')"><button class="btn btn-danger btn-sm" type="submit"><%- icon('trash', 14) %> Hapus summary</button></form>
-    </div></div>
+    </div></div><% } %>
   </div>
 </div>
 <%- include('partials/bottom') %>

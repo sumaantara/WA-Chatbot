@@ -26,6 +26,7 @@ app.use(express.static(path.join(__dirname, "public"), { maxAge: "1h" }));
 // Endpoint integrasi (Zapier) -- pakai token sendiri, bukan login dashboard.
 app.use("/api", apiRouter);
 
+app.use(express.json({ limit: "14mb" }));
 app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 
 const PgSession = connectPgSimple(session);
@@ -52,6 +53,7 @@ app.use((req, res, next) => {
   res.locals.username = req.session?.username || null;
   res.locals.displayName = req.session?.displayName || req.session?.username || null;
   res.locals.role = req.session?.role || null;
+  res.locals.isRma = req.session?.role === "rma";
   res.locals.isSuperAdmin = req.session?.role === "super_admin";
   res.locals.permissions = req.session?.permissions || [];
   res.locals.can = (permission) => req.session?.role === "super_admin" || (req.session?.permissions || []).includes(permission);

@@ -2,6 +2,16 @@ function text(value) {
   return value == null ? "" : String(value).trim();
 }
 
+function scriptJson(value) {
+  return JSON.stringify(value).replace(/[<>&\u2028\u2029]/g, (character) => ({
+    "<": "\\u003c",
+    ">": "\\u003e",
+    "&": "\\u0026",
+    "\u2028": "\\u2028",
+    "\u2029": "\\u2029",
+  })[character]);
+}
+
 function formatMeetingDate(value) {
   if (!value) return "";
   const raw = value instanceof Date ? value.toISOString().slice(0, 10) : String(value);
@@ -25,7 +35,7 @@ function formatMeetingDate(value) {
   }).format(date);
 }
 
-export function buildLoaStudioDocument(template, summary = {}) {
+export function buildLoaStudioDocument(template, summary = {}, integration = {}) {
   const closingBodyIndex = template.toLowerCase().lastIndexOf("</body");
   if (closingBodyIndex === -1) throw new Error("LOA studio template is missing its closing body tag.");
 
@@ -42,15 +52,9 @@ export function buildLoaStudioDocument(template, summary = {}) {
         ? "WGSM"
         : "",
   };
-  const encodedData = JSON.stringify(data).replace(/[<>&\u2028\u2029]/g, (character) => ({
-    "<": "\\u003c",
-    ">": "\\u003e",
-    "&": "\\u0026",
-    "\u2028": "\\u2028",
-    "\u2029": "\\u2029",
-  })[character]);
+  const encodedData = scriptJson(data);
 
-  const prefillScript = `
+  const prefillScript = integration.caseData ? "" : `
 <script>
 (() => {
   const data = ${encodedData};
@@ -85,5 +89,94 @@ export function buildLoaStudioDocument(template, summary = {}) {
 </script>
 `;
 
-  return `${template.slice(0, closingBodyIndex)}${prefillScript}${template.slice(closingBodyIndex)}`;
+  const bridgeSettings = {
+    caseData: integration.caseData || null,
+    saveUrl: integration.saveUrl || null,
+    finalizeUrl: integration.finalizeUrl || null,
+    redirectAfterSave: Boolean(integration.redirectAfterSave),
+  };
+  const bridgeScript = integration.saveUrl ? `
+<script>
+(() => {
+  const settings = ${scriptJson(bridgeSettings)};
+  const toolbar = document.querySelector(".adminbtns");
+  if (!toolbar) return;
+
+  const status = document.createElement("span");
+  status.className = "small";
+  status.setAttribute("role", "status");
+  status.style.alignSelf = "center";
+  toolbar.append(status);
+  let finalized = false;
+
+  const makeButton = (label, action, style) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn " + style + " sm";
+    button.textContent = label;
+    button.dataset.dashboardPersist = action;
+    button.addEventListener("click", async () => {
+      if (button.disabled) return;
+      if (action === "finalize" && !window.confirm("RMA sudah meninjau versi LOA ini dan menyetujui status final?")) return;
+      button.disabled = true;
+      status.textContent = "Menyimpan…";
+      try {
+        if (typeof window.captureCase !== "function") throw new Error("Data draft belum siap.");
+        if (action === "finalize") {
+          if (typeof window.setIssueMode !== "function" || typeof window.canExport !== "function") {
+            throw new Error("Pemeriksaan final LOA belum siap.");
+          }
+          window.setIssueMode("final");
+          if (!window.canExport("loa")) {
+            status.textContent = "Lengkapi pemeriksaan LOA sebelum finalisasi.";
+            return;
+          }
+        }
+        const caseData = window.captureCase();
+        const response = await fetch(action === "finalize" ? settings.finalizeUrl : settings.saveUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ caseData }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Draft tidak dapat disimpan.");
+        if (action === "finalize") {
+          finalized = true;
+          if (typeof window.downloadWord === "function") await window.downloadWord("loa");
+          document.querySelectorAll("#formCol input, #formCol textarea, #formCol select, #formCol button")
+            .forEach((field) => { field.disabled = true; });
+          const issueModeButton = document.getElementById("hlBtn");
+          if (issueModeButton) issueModeButton.disabled = true;
+          toolbar.querySelectorAll("[data-dashboard-persist]").forEach((control) => { control.disabled = true; });
+          status.textContent = "LOA difinalkan. Jika unduhan gagal, gunakan tombol Letter → Word.";
+        } else {
+          status.textContent = "Draft tersimpan.";
+        }
+        if (action === "save" && (result.redirectUrl || settings.redirectAfterSave)) {
+          window.location.assign(result.redirectUrl || window.location.href);
+        }
+      } catch (error) {
+        status.textContent = error.message || "Draft tidak dapat disimpan.";
+      } finally {
+        if (!finalized) button.disabled = false;
+      }
+    });
+    toolbar.append(button);
+  };
+
+  if (settings.caseData && typeof window.restoreCase === "function") {
+    try {
+      window.restoreCase(settings.caseData);
+    } catch (error) {
+      status.textContent = "Draft gagal dimuat: " + error.message;
+      return;
+    }
+  }
+  makeButton(settings.caseData ? "Simpan perubahan" : "Simpan draft ke dashboard", "save", "navy");
+  if (settings.finalizeUrl) makeButton("Setujui & finalkan (unduh Word)", "finalize", "gold");
+})();
+</script>
+` : "";
+
+  return `${template.slice(0, closingBodyIndex)}${prefillScript}${bridgeScript}${template.slice(closingBodyIndex)}`;
 }

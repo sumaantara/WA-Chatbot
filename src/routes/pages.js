@@ -18,6 +18,7 @@ import { buildGranolaTitle, extractCaseTicketCodes } from "../lib/granola.js";
 import {
   CASE_MANAGER_CATEGORIES,
   PERMISSIONS,
+  RMA_PERMISSIONS,
   hashPassword,
   normalizePermissions,
 } from "../lib/auth.js";
@@ -33,14 +34,30 @@ function granolaTitleForLead(summary, leadName) {
   });
 }
 
-function permissionForRequest(req) {
+export function permissionForRequest(req) {
   const path = req.path;
   if (path === "/no-access") return null;
   if (path === "/users" || path.startsWith("/users/")) return "super_admin";
   if (path === "/") return "overview.view";
-  if (path.startsWith("/leads")) return "leads.view";
+  if (path === "/rma/loa") return "loa.review";
+  if (path.startsWith("/leads")) {
+    if (req.auth?.role === "rma") {
+      if (req.method === "GET" && /^\/leads\/[^/]+$/.test(path)) return "loa.review";
+      if (req.method === "GET" && /^\/leads\/[^/]+\/loa\/[^/]+\/studio$/.test(path)) return "loa.review";
+      if (req.method === "POST" && /^\/leads\/[^/]+\/loa\/[^/]+\/(draft|finalize)$/.test(path)) return "loa.review";
+      return "leads.view";
+    }
+    if (path.endsWith("/rma-assignment")) return "leads.assign_rma";
+    if (/^\/leads\/[^/]+\/loa\/[^/]+\/studio$/.test(path)) return "summaries.manage";
+    if (req.method === "POST" && /^\/leads\/[^/]+\/loa\/[^/]+\/draft$/.test(path)) return "summaries.manage";
+    return "leads.view";
+  }
   if (path.startsWith("/bookings")) return req.method === "GET" ? "bookings.view" : "bookings.manage";
   if (path.startsWith("/summaries")) {
+    if (req.auth?.role === "rma") {
+      if (req.method === "GET" && /^\/summaries\/[^/]+$/.test(path)) return "loa.review";
+      return "summaries.view";
+    }
     if (path.endsWith("/loa")) return "summaries.manage";
     return req.method === "GET" ? "summaries.view" : "summaries.manage";
   }
@@ -55,6 +72,28 @@ function permissionForRequest(req) {
     if (path.endsWith("/restore")) return "tickets.restore";
   }
   return null;
+}
+
+async function isLeadAssignedToRma(rmaUserId, leadId) {
+  const { rowCount } = await query(
+    "SELECT 1 FROM lead_rma_assignments WHERE rma_user_id = $1 AND insightly_lead_id = $2",
+    [rmaUserId, leadId]
+  );
+  return rowCount > 0;
+}
+
+function validLoaCaseData(caseData) {
+  if (
+    !caseData ||
+    typeof caseData !== "object" ||
+    Array.isArray(caseData) ||
+    caseData.schema !== "ONEderlandDocumentStudio" ||
+    caseData.version !== 8 ||
+    !caseData.fields ||
+    typeof caseData.fields !== "object" ||
+    Array.isArray(caseData.fields)
+  ) return false;
+  return Buffer.byteLength(JSON.stringify(caseData), "utf8") <= 12_000_000;
 }
 
 router.use((req, res, next) => {
@@ -275,6 +314,13 @@ function matchesStage(lead, stage) {
 router.get("/leads/:id", async (req, res, next) => {
   try {
     const leadId = String(req.params.id);
+    if (req.auth.role === "rma" && !(await isLeadAssignedToRma(req.auth.id, leadId))) {
+      return res.status(404).render("error", {
+        active: null,
+        title: "Tidak ditemukan",
+        message: "Lead tidak ditemukan.",
+      });
+    }
     const data = await loadDashboardData();
     let lead = data.leads.find((l) => l.id === leadId);
     let raw = lead?.raw;
@@ -309,10 +355,28 @@ router.get("/leads/:id", async (req, res, next) => {
     let meetingSummaries = [];
     let loaDocuments = [];
     let dbError = null;
+    const [{ rows: assignmentRows }, rmaUsersResult] = await Promise.all([
+      query(
+        `SELECT a.rma_user_id, u.display_name
+         FROM lead_rma_assignments AS a
+         JOIN dashboard_users AS u ON u.id = a.rma_user_id
+         WHERE a.insightly_lead_id = $1`,
+        [leadId]
+      ),
+      req.auth.isSuperAdmin || req.auth.permissions.includes("leads.assign_rma")
+        ? query("SELECT id, display_name FROM dashboard_users WHERE role = 'rma' AND is_active = true ORDER BY lower(display_name)")
+        : Promise.resolve({ rows: [] }),
+    ]);
     try {
       const [ms, loa] = await Promise.all([
         query("SELECT * FROM meeting_summaries WHERE insightly_lead_id = $1 ORDER BY meeting_date DESC NULLS LAST, created_at DESC", [leadId]),
-        query("SELECT * FROM loa_documents WHERE insightly_lead_id = $1 ORDER BY created_at DESC", [leadId]),
+        query(
+          `SELECT d.*, reviewer.display_name AS finalized_by_name
+           FROM loa_documents AS d
+           LEFT JOIN dashboard_users AS reviewer ON reviewer.id = d.finalized_by
+           WHERE d.insightly_lead_id = $1 ORDER BY d.created_at DESC`,
+          [leadId]
+        ),
       ]);
       meetingSummaries = ms.rows.map((s) => ({ ...s, html: renderMarkdown(s.summary) }));
       loaDocuments = loa.rows;
@@ -327,10 +391,48 @@ router.get("/leads/:id", async (req, res, next) => {
       summaryBody,
       meetingSummaries,
       loaDocuments,
+      rmaAssignment: assignmentRows[0] || null,
+      rmaUsers: rmaUsersResult.rows,
+      canAssignRma: req.auth.isSuperAdmin || req.auth.permissions.includes("leads.assign_rma"),
+      isRma: req.auth.role === "rma",
       dbError,
       saved: flash(req),
-      unmatchedSummaries: data.unmatchedSummaries,
+      error: req.query.error || null,
+      unmatchedSummaries: req.auth.role === "rma" ? [] : data.unmatchedSummaries,
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/leads/:id/rma-assignment", async (req, res, next) => {
+  try {
+    const leadId = String(req.params.id);
+    const rmaUserId = String(req.body.rma_user_id || "").trim();
+    if (!/^\d+$/.test(leadId)) return res.status(400).redirect("/leads?error=lead");
+    if (!rmaUserId) {
+      const { rowCount: pendingDrafts } = await query(
+        "SELECT 1 FROM loa_documents WHERE insightly_lead_id = $1 AND status = 'draft' LIMIT 1",
+        [leadId]
+      );
+      if (pendingDrafts) return res.redirect(`/leads/${leadId}?error=rma-draft-pending#loa`);
+      await query("DELETE FROM lead_rma_assignments WHERE insightly_lead_id = $1", [leadId]);
+      return res.redirect(`/leads/${leadId}?saved=rma-unassigned`);
+    }
+
+    const { rows } = await query(
+      "SELECT id FROM dashboard_users WHERE id = $1 AND role = 'rma' AND is_active = true",
+      [rmaUserId]
+    );
+    if (!rows.length) return res.redirect(`/leads/${leadId}?error=rma-user`);
+    await query(
+      `INSERT INTO lead_rma_assignments (insightly_lead_id, rma_user_id, assigned_by)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (insightly_lead_id) DO UPDATE
+       SET rma_user_id = EXCLUDED.rma_user_id, assigned_by = EXCLUDED.assigned_by, assigned_at = now()`,
+      [leadId, rmaUserId, req.auth.username]
+    );
+    res.redirect(`/leads/${leadId}?saved=rma-assigned`);
   } catch (err) {
     next(err);
   }
@@ -1147,6 +1249,58 @@ router.post("/bookings/:bid/delete", async (req, res, next) => {
 // ---------------------------------------------------------------------------
 // Meeting summary
 // ---------------------------------------------------------------------------
+router.get("/rma/loa", async (req, res, next) => {
+  if (!req.auth.isSuperAdmin && req.auth.role !== "rma") {
+    return res.status(403).render("error", {
+      active: null,
+      title: "Belum ada akses",
+      message: "Halaman ini hanya untuk RMA yang meninjau draft LOA.",
+    });
+  }
+
+  try {
+    const params = req.auth.isSuperAdmin ? [] : [req.auth.id];
+    const where = req.auth.isSuperAdmin ? "" : "WHERE a.rma_user_id = $1";
+    const { rows } = await query(
+      `SELECT a.insightly_lead_id, d.id AS loa_document_id, d.title AS loa_title,
+              d.status AS loa_status, d.updated_at AS loa_updated_at
+       FROM lead_rma_assignments AS a
+       LEFT JOIN loa_documents AS d
+         ON d.insightly_lead_id = a.insightly_lead_id AND d.status = 'draft'
+       ${where}
+       ORDER BY d.updated_at DESC NULLS LAST, a.assigned_at DESC`,
+      params
+    );
+    const data = await loadDashboardData();
+    const items = [];
+    for (const row of rows) {
+      const leadId = String(row.insightly_lead_id);
+      let lead = data.leads.find((item) => item.id === leadId);
+      if (!lead) {
+        const rawLead = await getLeadById(leadId);
+        if (rawLead) lead = enrichDashboardLeads([rawLead], data)[0];
+      }
+      items.push({
+        leadId,
+        leadName: lead?.name || `Lead #${leadId}`,
+        leadEmail: lead?.email || "",
+        loaDocumentId: row.loa_document_id,
+        loaTitle: row.loa_title,
+        loaStatus: row.loa_status,
+        loaUpdatedAt: row.loa_updated_at,
+      });
+    }
+
+    res.render("rma-queue", {
+      active: "rma",
+      title: "Review draft LOA",
+      items,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get("/summaries", async (req, res, next) => {
   try {
     const data = await loadDashboardData();
@@ -1164,8 +1318,23 @@ router.get("/summaries/:sid", async (req, res, next) => {
     const { rows } = await query("SELECT * FROM meeting_summaries WHERE id = $1", [req.params.sid]);
     const summary = rows[0];
     if (!summary) return res.status(404).render("error", { active: "summaries", title: "Tidak ditemukan", message: "Meeting summary tidak ditemukan." });
+    if (
+      req.auth.role === "rma" &&
+      (!summary.insightly_lead_id || !(await isLeadAssignedToRma(req.auth.id, summary.insightly_lead_id)))
+    ) {
+      return res.status(404).render("error", {
+        active: null,
+        title: "Tidak ditemukan",
+        message: "Meeting summary tidak ditemukan.",
+      });
+    }
+    const { rows: loaRows } = await query(
+      "SELECT id, status FROM loa_documents WHERE meeting_summary_id = $1 ORDER BY created_at DESC LIMIT 1",
+      [summary.id]
+    );
+    const loaDocument = loaRows[0] || null;
     const data = await loadDashboardData();
-    const leads = [...data.leads];
+    const leads = req.auth.role === "rma" ? [] : [...data.leads];
     let lead = summary.insightly_lead_id ? leads.find((l) => l.id === String(summary.insightly_lead_id)) : null;
     if (summary.insightly_lead_id && !lead) {
       const rawLead = await getLeadById(summary.insightly_lead_id);
@@ -1202,30 +1371,32 @@ router.get("/summaries/:sid", async (req, res, next) => {
         }
       }
     }
-    const { rows: ticketLeadRows } = await query(
-      `SELECT COALESCE(ticket.insightly_lead_id, bot_contact.insightly_lead_id) AS id,
-              MAX(bot_contact.name) AS name,
-              MAX(bot_contact.email) AS email
-       FROM case_tickets AS ticket
-       LEFT JOIN bot_contacts AS bot_contact ON bot_contact.jid = ticket.contact_jid
-       WHERE ticket.deleted_at IS NULL
-         AND COALESCE(ticket.insightly_lead_id, bot_contact.insightly_lead_id) IS NOT NULL
-       GROUP BY COALESCE(ticket.insightly_lead_id, bot_contact.insightly_lead_id)
-       ORDER BY MAX(ticket.id) DESC
-       LIMIT 100`
-    );
-    for (const ticketLead of ticketLeadRows) {
-      const ticketLeadId = String(ticketLead.id);
-      if (leads.some((candidate) => candidate.id === ticketLeadId)) continue;
-      leads.push({
-        id: ticketLeadId,
-        name: ticketLead.name || `Lead #${ticketLeadId}`,
-        email: ticketLead.email || null,
-        paid: false,
-        bookings: [],
-        summaries: [],
-        stage: "lead",
-      });
+    if (req.auth.role !== "rma") {
+      const { rows: ticketLeadRows } = await query(
+        `SELECT COALESCE(ticket.insightly_lead_id, bot_contact.insightly_lead_id) AS id,
+                MAX(bot_contact.name) AS name,
+                MAX(bot_contact.email) AS email
+         FROM case_tickets AS ticket
+         LEFT JOIN bot_contacts AS bot_contact ON bot_contact.jid = ticket.contact_jid
+         WHERE ticket.deleted_at IS NULL
+           AND COALESCE(ticket.insightly_lead_id, bot_contact.insightly_lead_id) IS NOT NULL
+         GROUP BY COALESCE(ticket.insightly_lead_id, bot_contact.insightly_lead_id)
+         ORDER BY MAX(ticket.id) DESC
+         LIMIT 100`
+      );
+      for (const ticketLead of ticketLeadRows) {
+        const ticketLeadId = String(ticketLead.id);
+        if (leads.some((candidate) => candidate.id === ticketLeadId)) continue;
+        leads.push({
+          id: ticketLeadId,
+          name: ticketLead.name || `Lead #${ticketLeadId}`,
+          email: ticketLead.email || null,
+          paid: false,
+          bookings: [],
+          summaries: [],
+          stage: "lead",
+        });
+      }
     }
     res.render("summary-detail", {
       active: "summaries",
@@ -1234,11 +1405,73 @@ router.get("/summaries/:sid", async (req, res, next) => {
       loaPreview: buildLoaPreview(summary),
       html: renderMarkdown(summary.summary),
       notesHtml: renderMarkdown(summary.personal_notes),
+      loaDraftId: loaDocument?.status === "draft" ? loaDocument.id : null,
+      loaDocument,
       lead,
       leads,
+      isRma: req.auth.role === "rma",
       suggestedLeadId,
       saved: flash(req),
       error: req.query.error || null,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/summaries/:sid/loa/draft", async (req, res, next) => {
+  if (!pool) return res.status(503).json({ error: "Database belum tersedia." });
+  const caseData = req.body?.caseData;
+  if (!validLoaCaseData(caseData)) return res.status(400).json({ error: "Data draft LOA tidak valid." });
+
+  try {
+    const { rows } = await query("SELECT * FROM meeting_summaries WHERE id = $1", [req.params.sid]);
+    const summary = rows[0];
+    if (!summary) return res.status(404).json({ error: "Meeting summary tidak ditemukan." });
+    if (!summary.insightly_lead_id || !summary.insightly_note_id || !summary.insightly_exported_at) {
+      return res.status(409).json({ error: "Summary harus terhubung dan berhasil diekspor ke Insightly terlebih dahulu." });
+    }
+    const title = `LOA draft — ${summary.lead_name || "Client"}`;
+    const result = await query(
+      `INSERT INTO loa_documents
+         (insightly_lead_id, lead_name, lead_email, kind, title, status, case_data, meeting_summary_id)
+       SELECT $1, $2, $3, 'text', $4, 'draft', $5::jsonb, $6
+       WHERE EXISTS (
+         SELECT 1 FROM lead_rma_assignments WHERE insightly_lead_id = $1
+       )
+       ON CONFLICT (meeting_summary_id) WHERE status = 'draft'
+       DO NOTHING
+       RETURNING id`,
+      [
+        summary.insightly_lead_id,
+        summary.lead_name || null,
+        summary.lead_email || null,
+        title,
+        JSON.stringify(caseData),
+        summary.id,
+      ]
+    );
+    if (!result.rows.length) {
+      const { rowCount: assignmentCount } = await query(
+        "SELECT 1 FROM lead_rma_assignments WHERE insightly_lead_id = $1",
+        [summary.insightly_lead_id]
+      );
+      if (!assignmentCount) return res.status(409).json({ error: "Tugaskan RMA untuk lead ini sebelum menyimpan draft." });
+      const { rows: currentDrafts } = await query(
+        "SELECT id FROM loa_documents WHERE meeting_summary_id = $1 AND status = 'draft' LIMIT 1",
+        [summary.id]
+      );
+      if (!currentDrafts.length) return res.status(409).json({ error: "Draft LOA sudah berubah. Muat ulang halaman dan coba lagi." });
+      return res.json({
+        ok: true,
+        documentId: currentDrafts[0].id,
+        redirectUrl: `/leads/${summary.insightly_lead_id}/loa/${currentDrafts[0].id}/studio`,
+      });
+    }
+    res.json({
+      ok: true,
+      documentId: result.rows[0].id,
+      redirectUrl: `/leads/${summary.insightly_lead_id}#loa`,
     });
   } catch (err) {
     next(err);
@@ -1267,10 +1500,120 @@ router.get("/summaries/:sid/loa", async (req, res, next) => {
     if (!summary.insightly_note_id || !summary.insightly_exported_at) {
       return res.redirect(`/summaries/${req.params.sid}?error=loa-not-ready`);
     }
+    if (!summary.insightly_lead_id) {
+      return res.redirect(`/summaries/${req.params.sid}?error=loa-not-ready`);
+    }
+    const { rowCount: assignmentCount } = await query(
+      "SELECT 1 FROM lead_rma_assignments WHERE insightly_lead_id = $1",
+      [summary.insightly_lead_id]
+    );
+    if (!assignmentCount) return res.redirect(`/summaries/${req.params.sid}?error=loa-unassigned`);
+    const { rows: existingDrafts } = await query(
+      "SELECT id FROM loa_documents WHERE meeting_summary_id = $1 AND status = 'draft' LIMIT 1",
+      [summary.id]
+    );
+    if (existingDrafts.length) {
+      return res.redirect(`/leads/${summary.insightly_lead_id}/loa/${existingDrafts[0].id}/studio`);
+    }
 
     const template = await readFile(new URL("../templates/loa-studio.html", import.meta.url), "utf8");
     res.set("Cache-Control", "private, no-store");
-    res.type("html").send(buildLoaStudioDocument(template, summary));
+    res.type("html").send(buildLoaStudioDocument(template, summary, {
+      saveUrl: `/summaries/${summary.id}/loa/draft`,
+      redirectAfterSave: true,
+    }));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get("/leads/:id/loa/:loaId/studio", async (req, res, next) => {
+  try {
+    const { id: leadId, loaId } = req.params;
+    if (req.auth.role === "rma" && !(await isLeadAssignedToRma(req.auth.id, leadId))) {
+      return res.status(404).render("error", { active: null, title: "Tidak ditemukan", message: "Draft LOA tidak ditemukan." });
+    }
+    const assignmentScope = req.auth.role === "rma"
+      ? "EXISTS (SELECT 1 FROM lead_rma_assignments WHERE insightly_lead_id = $2 AND rma_user_id = $3)"
+      : "EXISTS (SELECT 1 FROM lead_rma_assignments WHERE insightly_lead_id = $2)";
+    const documentParams = req.auth.role === "rma" ? [loaId, leadId, req.auth.id] : [loaId, leadId];
+    const { rows } = await query(
+      `SELECT * FROM loa_documents
+       WHERE id = $1 AND insightly_lead_id = $2 AND case_data IS NOT NULL
+         AND ${assignmentScope}`,
+      documentParams
+    );
+    const document = rows[0];
+    if (!document || document.status !== "draft") {
+      return res.status(404).render("error", { active: null, title: "Tidak ditemukan", message: "Draft LOA tidak ditemukan." });
+    }
+    const template = await readFile(new URL("../templates/loa-studio.html", import.meta.url), "utf8");
+    const canFinalize = req.auth.role === "rma";
+    res.set("Cache-Control", "private, no-store");
+    res.type("html").send(buildLoaStudioDocument(template, document, {
+      caseData: document.case_data,
+      saveUrl: `/leads/${leadId}/loa/${loaId}/draft`,
+      finalizeUrl: canFinalize ? `/leads/${leadId}/loa/${loaId}/finalize` : null,
+    }));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/leads/:id/loa/:loaId/draft", async (req, res, next) => {
+  if (!validLoaCaseData(req.body?.caseData)) return res.status(400).json({ error: "Data draft LOA tidak valid." });
+  try {
+    const { id: leadId, loaId } = req.params;
+    const rmaUserId = req.auth.role === "rma" ? req.auth.id : null;
+    const { rows } = await query(
+      `UPDATE loa_documents
+       SET case_data = $1::jsonb, updated_at = now()
+       WHERE id = $2 AND insightly_lead_id = $3 AND status = 'draft'
+         AND EXISTS (
+           SELECT 1 FROM lead_rma_assignments AS assignment
+           WHERE assignment.insightly_lead_id = $3
+             AND ($4::bigint IS NULL OR assignment.rma_user_id = $4)
+         )
+       RETURNING id`,
+      [JSON.stringify(req.body.caseData), loaId, leadId, rmaUserId]
+    );
+    if (!rows.length) return res.status(404).json({ error: "Draft LOA tidak ditemukan." });
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/leads/:id/loa/:loaId/finalize", async (req, res, next) => {
+  if (req.auth.role !== "rma") return res.status(403).json({ error: "Hanya RMA yang ditugaskan yang dapat memfinalisasi LOA." });
+  const caseData = req.body?.caseData;
+  if (!validLoaCaseData(caseData)) return res.status(400).json({ error: "Data draft LOA tidak valid." });
+  const fields = caseData.fields || {};
+  if (
+    caseData.issuanceMode !== "final" ||
+    caseData.reviewValid !== true ||
+    !String(fields.reviewName || "").trim() ||
+    !String(fields.rmaConfirmedAt || "").trim()
+  ) {
+    return res.status(409).json({ error: "Catat konfirmasi review RMA dan pilih mode final sebelum menyetujui." });
+  }
+
+  try {
+    const { id: leadId, loaId } = req.params;
+    const { rows } = await query(
+      `UPDATE loa_documents
+       SET case_data = $1::jsonb, status = 'final', finalized_by = $2,
+           finalized_at = now(), updated_at = now()
+       WHERE id = $3 AND insightly_lead_id = $4 AND status = 'draft'
+         AND EXISTS (
+           SELECT 1 FROM lead_rma_assignments AS assignment
+           WHERE assignment.insightly_lead_id = $4 AND assignment.rma_user_id = $2
+         )
+       RETURNING id`,
+      [JSON.stringify(caseData), req.auth.id, loaId, leadId]
+    );
+    if (!rows.length) return res.status(409).json({ error: "Draft sudah difinalisasi atau tidak dapat ditemukan." });
+    res.json({ ok: true });
   } catch (err) {
     next(err);
   }
@@ -1408,7 +1751,7 @@ router.get("/users", async (req, res, next) => {
   }
   try {
     const result = await query(
-      `SELECT id, username, display_name, case_manager_category, permissions, is_active, created_by, created_at, updated_at
+      `SELECT id, username, display_name, case_manager_category, role, permissions, is_active, created_by, created_at, updated_at
        FROM dashboard_users
        ORDER BY is_active DESC, lower(display_name), id`
     );
@@ -1431,15 +1774,17 @@ router.post("/users", async (req, res, next) => {
   if (!pool) return res.status(503).redirect("/users?error=database");
   const username = String(req.body.username || "").trim().toLowerCase();
   const displayName = String(req.body.display_name || "").trim();
+  const role = String(req.body.role || "");
+  if (!["case_manager", "rma"].includes(role)) return res.redirect("/users?error=role");
   const caseManagerCategory = String(req.body.case_manager_category || "");
   const password = String(req.body.password || "");
-  const permissions = normalizePermissions(req.body.permissions);
+  const permissions = role === "rma" ? RMA_PERMISSIONS : normalizePermissions(req.body.permissions);
   if (!/^[a-z0-9._-]{3,50}$/.test(username)) return res.redirect("/users?error=username");
   if (username.toLowerCase() === (process.env.DASHBOARD_USERNAME || "admin").toLowerCase()) {
     return res.redirect("/users?error=reserved");
   }
   if (!displayName || displayName.length > 100) return res.redirect("/users?error=display-name");
-  if (!CASE_MANAGER_CATEGORIES.some((category) => category.key === caseManagerCategory)) {
+  if (role === "case_manager" && !CASE_MANAGER_CATEGORIES.some((category) => category.key === caseManagerCategory)) {
     return res.redirect("/users?error=category");
   }
   if (password.length < 12) return res.redirect("/users?error=password");
@@ -1447,9 +1792,9 @@ router.post("/users", async (req, res, next) => {
   try {
     const passwordHash = await hashPassword(password);
     await query(
-      `INSERT INTO dashboard_users (username, display_name, case_manager_category, password_hash, permissions, created_by)
-       VALUES ($1, $2, $3, $4, $5::jsonb, $6)`,
-      [username, displayName, caseManagerCategory, passwordHash, JSON.stringify(permissions), req.auth.username]
+      `INSERT INTO dashboard_users (username, display_name, case_manager_category, password_hash, role, permissions, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)`,
+      [username, displayName, role === "case_manager" ? caseManagerCategory : null, passwordHash, role, JSON.stringify(permissions), req.auth.username]
     );
     res.redirect("/users?saved=created");
   } catch (err) {
@@ -1460,12 +1805,15 @@ router.post("/users", async (req, res, next) => {
 
 router.post("/users/:id/permissions", async (req, res, next) => {
   if (!pool) return res.status(503).redirect("/users?error=database");
-  const caseManagerCategory = String(req.body.case_manager_category || "");
-  if (!CASE_MANAGER_CATEGORIES.some((category) => category.key === caseManagerCategory)) {
-    return res.redirect("/users?error=category");
-  }
-  const permissions = normalizePermissions(req.body.permissions);
   try {
+    const { rows: users } = await query("SELECT role FROM dashboard_users WHERE id = $1", [req.params.id]);
+    if (!users.length) return res.status(404).redirect("/users?error=not-found");
+    if (users[0].role === "rma") return res.redirect("/users?error=rma-permissions");
+    const caseManagerCategory = String(req.body.case_manager_category || "");
+    if (!CASE_MANAGER_CATEGORIES.some((category) => category.key === caseManagerCategory)) {
+      return res.redirect("/users?error=category");
+    }
+    const permissions = normalizePermissions(req.body.permissions);
     const result = await query(
       `UPDATE dashboard_users
        SET permissions = $1::jsonb, case_manager_category = $2, updated_at = now()

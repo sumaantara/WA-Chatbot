@@ -10,7 +10,7 @@
 --   loa_documents         -> LOA per lead
 
 -- ---------------------------------------------------------------------------
--- 0. Akun Case Manager. Akun Super Admin tetap berasal dari environment
+-- 0. Akun dashboard. Akun Super Admin tetap berasal dari environment
 --    DASHBOARD_USERNAME / DASHBOARD_PASSWORD.
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS dashboard_users (
@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS dashboard_users (
     case_manager_category IS NULL OR case_manager_category IN ('family_visa', 'working_visa')
   ),
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL DEFAULT 'case_manager' CHECK (role = 'case_manager'),
+  role TEXT NOT NULL DEFAULT 'case_manager' CHECK (role IN ('case_manager', 'rma')),
   permissions JSONB NOT NULL DEFAULT '[]'::jsonb,
   is_active BOOLEAN NOT NULL DEFAULT true,
   auth_version INTEGER NOT NULL DEFAULT 1,
@@ -33,8 +33,36 @@ ALTER TABLE dashboard_users
   ADD COLUMN IF NOT EXISTS case_manager_category TEXT CHECK (
     case_manager_category IS NULL OR case_manager_category IN ('family_visa', 'working_visa')
   );
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'dashboard_users_role_check'
+      AND conrelid = 'dashboard_users'::regclass
+      AND pg_get_constraintdef(oid) NOT LIKE '%rma%'
+  ) THEN
+    ALTER TABLE dashboard_users DROP CONSTRAINT dashboard_users_role_check;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'dashboard_users_role_check'
+      AND conrelid = 'dashboard_users'::regclass
+  ) THEN
+    ALTER TABLE dashboard_users
+      ADD CONSTRAINT dashboard_users_role_check CHECK (role IN ('case_manager', 'rma'));
+  END IF;
+END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_dashboard_users_username
   ON dashboard_users (lower(username));
+
+CREATE TABLE IF NOT EXISTS lead_rma_assignments (
+  insightly_lead_id BIGINT PRIMARY KEY,
+  rma_user_id BIGINT NOT NULL REFERENCES dashboard_users(id) ON DELETE CASCADE,
+  assigned_by TEXT,
+  assigned_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_lead_rma_assignments_user_id
+  ON lead_rma_assignments (rma_user_id, insightly_lead_id);
 
 -- ---------------------------------------------------------------------------
 -- 1. Kontak bot WhatsApp. Ditulis oleh bot (wa-chatbot/src/dashboard-sync.js)
@@ -266,7 +294,31 @@ CREATE TABLE IF NOT EXISTS loa_documents (
   content TEXT,
   link_url TEXT,
   title TEXT,
+  status TEXT NOT NULL DEFAULT 'final',
+  case_data JSONB,
+  meeting_summary_id BIGINT REFERENCES meeting_summaries(id) ON DELETE SET NULL,
+  finalized_by BIGINT REFERENCES dashboard_users(id) ON DELETE SET NULL,
+  finalized_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE loa_documents ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'final';
+ALTER TABLE loa_documents ADD COLUMN IF NOT EXISTS case_data JSONB;
+ALTER TABLE loa_documents ADD COLUMN IF NOT EXISTS meeting_summary_id BIGINT REFERENCES meeting_summaries(id) ON DELETE SET NULL;
+ALTER TABLE loa_documents ADD COLUMN IF NOT EXISTS finalized_by BIGINT REFERENCES dashboard_users(id) ON DELETE SET NULL;
+ALTER TABLE loa_documents ADD COLUMN IF NOT EXISTS finalized_at TIMESTAMPTZ;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'loa_documents_status_check'
+      AND conrelid = 'loa_documents'::regclass
+  ) THEN
+    ALTER TABLE loa_documents
+      ADD CONSTRAINT loa_documents_status_check CHECK (status IN ('draft', 'final'));
+  END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS idx_loa_documents_lead_id ON loa_documents (insightly_lead_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_loa_documents_draft_summary
+  ON loa_documents (meeting_summary_id)
+  WHERE status = 'draft' AND meeting_summary_id IS NOT NULL;
