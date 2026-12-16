@@ -32,7 +32,7 @@
                 <% if (item.loaStatus === 'draft' && item.loaDocumentId) { %>
                   <a class="btn btn-primary btn-sm" href="/leads/<%= item.leadId %>/loa/<%= item.loaDocumentId %>/studio">Tinjau draft</a>
                 <% } else if (item.loaStatus === 'final') { %>
-                  <a class="btn btn-ghost btn-sm" href="/leads/<%= item.leadId %>#loa">Lihat LOA final</a>
+                  <a class="btn btn-ghost btn-sm" href="/leads/<%= item.leadId %>/loa/<%= item.loaDocumentId %>/final" target="_blank" rel="noopener">Lihat / unduh LOA final</a>
                 <% } else { %>
                   <a class="btn btn-ghost btn-sm" href="/leads/<%= item.leadId %>">Buka lead</a>
                 <% } %>

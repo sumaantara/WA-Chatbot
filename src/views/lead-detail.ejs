@@ -146,7 +146,10 @@
             <% if (d.case_data) { %>
               <p class="small muted"><%= d.status === 'final' ? 'Dokumen final disimpan di dashboard; status persetujuannya tercatat.' : 'Draft disimpan di dashboard. RMA perlu meninjau isi dan menyetujui sebelum final.' %></p>
               <% if (d.status === 'draft' && (isRma || can('summaries.manage'))) { %><a class="btn btn-ghost btn-sm mt" href="/leads/<%= lead.id %>/loa/<%= d.id %>/studio"><%= isRma ? 'Tinjau dan finalisasi' : 'Lanjutkan draft' %></a><% } %>
-              <% if (d.status === 'final' && d.finalized_at) { %><p class="small muted">Disetujui oleh <%= d.finalized_by_name || 'RMA' %> pada <%= fmt.fmtDateTime(d.finalized_at) %>.</p><% } %>
+              <% if (d.status === 'final' && d.finalized_at) { %>
+                <p class="small muted">Disetujui oleh <%= d.finalized_by_name || 'RMA' %> pada <%= fmt.fmtDateTime(d.finalized_at) %>.</p>
+                <% if (isRma || can('summaries.manage')) { %><a class="btn btn-ghost btn-sm mt" href="/leads/<%= lead.id %>/loa/<%= d.id %>/final" target="_blank" rel="noopener">Lihat / unduh dokumen final</a><% } %>
+              <% } %>
             <% } else if (d.kind === 'link') { %><a href="<%= d.link_url %>" target="_blank" rel="noopener"><%= d.link_url %></a><% } else { %><div class="pre mt" style="margin-top:6px"><%= d.content %></div><% } %>
             <% if (!isRma && can('summaries.manage') && !(d.case_data && d.status === 'final')) { %><form class="mt" style="margin-top:8px" method="post" action="/leads/<%= lead.id %>/loa/<%= d.id %>/delete" onsubmit="return confirm('Hapus LOA ini?')"><button class="btn-link danger small" type="submit">Hapus</button></form><% } %>
           </div>

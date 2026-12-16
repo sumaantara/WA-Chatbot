@@ -93,9 +93,10 @@ export function buildLoaStudioDocument(template, summary = {}, integration = {})
     caseData: integration.caseData || null,
     saveUrl: integration.saveUrl || null,
     finalizeUrl: integration.finalizeUrl || null,
+    finalized: Boolean(integration.finalized),
     redirectAfterSave: Boolean(integration.redirectAfterSave),
   };
-  const bridgeScript = integration.saveUrl ? `
+  const bridgeScript = integration.saveUrl || integration.finalized ? `
 <script>
 (() => {
   const settings = ${scriptJson(bridgeSettings)};
@@ -174,8 +175,25 @@ export function buildLoaStudioDocument(template, summary = {}, integration = {})
   if (settings.caseData && typeof window.restoreCase === "function") {
     try {
       window.restoreCase(settings.caseData);
+      if (settings.finalized) {
+        if (typeof window.setIssueMode !== "function" || typeof window.caseFingerprint !== "function") {
+          throw new Error("Dokumen final belum siap ditampilkan.");
+        }
+        approvedFingerprint = window.caseFingerprint();
+        window.setIssueMode("final");
+        document.querySelectorAll("#formCol input, #formCol textarea, #formCol select, #formCol button, .teamtoggle button, #tabChk, #tabAgr")
+          .forEach((control) => { control.disabled = true; });
+        toolbar.querySelectorAll("button").forEach((control) => { control.disabled = true; });
+        document.querySelectorAll(".toolbar > button").forEach((control) => {
+          if (!control.textContent.includes("Letter") && !control.textContent.includes("Print / Save PDF")) {
+            control.disabled = true;
+          }
+        });
+        status.textContent = "LOA final tersimpan. Gunakan tombol Letter → Word atau Print / Save PDF.";
+        return;
+      }
     } catch (error) {
-      status.textContent = "Draft gagal dimuat: " + error.message;
+      status.textContent = (settings.finalized ? "LOA final gagal dimuat: " : "Draft gagal dimuat: ") + error.message;
       return;
     }
   }

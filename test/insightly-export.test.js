@@ -156,6 +156,19 @@ test("adds safe dashboard save and RMA finalization controls to a saved LOA case
   assert.match(html, /\\u003c\/script\\u003e/);
 });
 
+test("restores finalized LOA cases in a read-only viewer with document export available", () => {
+  const html = buildLoaStudioDocument("<html><body><div class=\"adminbtns\"></div></body></html>", {}, {
+    caseData: { schema: "ONEderlandDocumentStudio", version: 8, fields: {} },
+    finalized: true,
+  });
+
+  assert.match(html, /"finalized":true/);
+  assert.match(html, /approvedFingerprint = window\.caseFingerprint\(\)/);
+  assert.match(html, /LOA final tersimpan/);
+  assert.match(html, /Print \/ Save PDF/);
+  assert.ok(html.indexOf("status.textContent = \"LOA final tersimpan") < html.indexOf("makeButton(settings.caseData ?"));
+});
+
 test("rejects LOA templates without a closing body tag", () => {
   assert.throws(
     () => buildLoaStudioDocument("<html></html>", {}),

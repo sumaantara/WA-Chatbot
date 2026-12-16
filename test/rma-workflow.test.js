@@ -16,6 +16,7 @@ test("RMA routes require assignment-scoped review rather than manager permission
 
   assert.equal(permissionForRequest(request("GET", "/rma/loa")), "loa.review");
   assert.equal(permissionForRequest(request("GET", "/leads/42")), "loa.review");
+  assert.equal(permissionForRequest(request("GET", "/leads/42/loa/9/final")), "loa.review");
   assert.equal(permissionForRequest(request("GET", "/leads")), "leads.view");
   assert.equal(permissionForRequest(request("GET", "/summaries/7")), "loa.review");
   assert.equal(permissionForRequest(request("GET", "/summaries")), "summaries.view");
@@ -24,6 +25,10 @@ test("RMA routes require assignment-scoped review rather than manager permission
   assert.equal(permissionForRequest(request("POST", "/leads/42/loa/9/delete")), "leads.view");
   assert.equal(
     permissionForRequest({ method: "POST", path: "/leads/42/loa/9/delete", auth: { role: "case_manager" } }),
+    "summaries.manage",
+  );
+  assert.equal(
+    permissionForRequest({ method: "GET", path: "/leads/42/loa/9/final", auth: { role: "case_manager" } }),
     "summaries.manage",
   );
 });

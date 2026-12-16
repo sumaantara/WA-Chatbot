@@ -44,11 +44,13 @@ export function permissionForRequest(req) {
     if (req.auth?.role === "rma") {
       if (req.method === "GET" && /^\/leads\/[^/]+$/.test(path)) return "loa.review";
       if (req.method === "GET" && /^\/leads\/[^/]+\/loa\/[^/]+\/studio$/.test(path)) return "loa.review";
+      if (req.method === "GET" && /^\/leads\/[^/]+\/loa\/[^/]+\/final$/.test(path)) return "loa.review";
       if (req.method === "POST" && /^\/leads\/[^/]+\/loa\/[^/]+\/(draft|finalize)$/.test(path)) return "loa.review";
       return "leads.view";
     }
     if (path.endsWith("/rma-assignment")) return "leads.assign_rma";
     if (/^\/leads\/[^/]+\/loa\/[^/]+\/studio$/.test(path)) return "summaries.manage";
+    if (req.method === "GET" && /^\/leads\/[^/]+\/loa\/[^/]+\/final$/.test(path)) return "summaries.manage";
     if (req.method === "POST" && /^\/leads\/[^/]+\/loa\/[^/]+\/draft$/.test(path)) return "summaries.manage";
     if (req.method === "POST" && /^\/leads\/[^/]+\/loa\/[^/]+\/delete$/.test(path)) return "summaries.manage";
     return "leads.view";
@@ -1593,6 +1595,39 @@ router.get("/leads/:id/loa/:loaId/studio", async (req, res, next) => {
       caseData: document.case_data,
       saveUrl: `/leads/${leadId}/loa/${loaId}/draft`,
       finalizeUrl: canFinalize ? `/leads/${leadId}/loa/${loaId}/finalize` : null,
+    }));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get("/leads/:id/loa/:loaId/final", async (req, res, next) => {
+  try {
+    const { id: leadId, loaId } = req.params;
+    const assignmentScope = req.auth.role === "rma"
+      ? "EXISTS (SELECT 1 FROM lead_rma_assignments WHERE insightly_lead_id = $2 AND rma_user_id = $3)"
+      : "EXISTS (SELECT 1 FROM lead_rma_assignments WHERE insightly_lead_id = $2)";
+    const documentParams = req.auth.role === "rma" ? [loaId, leadId, req.auth.id] : [loaId, leadId];
+    const { rows } = await query(
+      `SELECT * FROM loa_documents
+       WHERE id = $1 AND insightly_lead_id = $2 AND status = 'final'
+         AND case_data IS NOT NULL AND ${assignmentScope}`,
+      documentParams
+    );
+    const document = rows[0];
+    if (!document) {
+      return res.status(404).render("error", {
+        active: null,
+        title: "Tidak ditemukan",
+        message: "Dokumen LOA final tidak ditemukan.",
+      });
+    }
+
+    const template = await readFile(new URL("../templates/loa-studio.html", import.meta.url), "utf8");
+    res.set("Cache-Control", "private, no-store");
+    res.type("html").send(buildLoaStudioDocument(template, document, {
+      caseData: document.case_data,
+      finalized: true,
     }));
   } catch (err) {
     next(err);
