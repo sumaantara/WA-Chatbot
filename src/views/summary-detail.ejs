@@ -125,12 +125,52 @@
           <p class="muted" style="margin-top:0">Summary ini belum terhubung ke lead manapun<%= summary.lead_email ? ' (email client terdeteksi: ' + summary.lead_email + ')' : '' %>.</p>
         <% } %>
         <% if (!isRma && !summary.insightly_note_id) { %>
+          <%
+            const requestedLeadId = String(summary.insightly_lead_id || suggestedLeadId || '');
+            const selectedLead = leads.find(function (item) { return item.id === requestedLeadId; }) || null;
+          %>
           <form class="mt" method="post" action="/summaries/<%= summary.id %>/link">
             <label><%= summary.insightly_lead_id ? 'Pindahkan ke lead lain' : 'Hubungkan ke lead' %></label>
-            <select name="lead_id">
-              <option value="" <%= !summary.insightly_lead_id && !suggestedLeadId ? 'selected' : '' %>>— Pilih lead —</option>
-              <% leads.forEach(function (l) { %><option value="<%= l.id %>" <%= String(summary.insightly_lead_id || suggestedLeadId || '') === l.id ? 'selected' : '' %>><%= l.name %><%= l.email ? ' · ' + l.email : '' %><%= l.paid ? ' (sudah bayar)' : '' %></option><% }) %>
-            </select>
+            <div class="lead-search" data-lead-search>
+              <input
+                type="search"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-haspopup="listbox"
+                aria-expanded="false"
+                aria-controls="summary-lead-results"
+                aria-label="Cari Lead WhatsApp dari Insightly"
+                placeholder="Cari nama, email, atau ID lead..."
+                autocomplete="off"
+                data-lead-query
+                value="<%= selectedLead ? selectedLead.name + (selectedLead.email ? ' · ' + selectedLead.email : '') : '' %>"
+              >
+              <input type="hidden" name="lead_id" value="<%= selectedLead ? selectedLead.id : '' %>" data-lead-id>
+              <input type="hidden" value="false" data-lead-clear>
+              <div class="lead-search-results" id="summary-lead-results" role="listbox" hidden>
+                <% leads.forEach(function (l) { %>
+                  <button
+                    class="lead-search-option"
+                    type="button"
+                    role="option"
+                    aria-selected="false"
+                    data-lead-option
+                    data-lead-id="<%= l.id %>"
+                    data-label="<%= l.name %><%= l.email ? ' · ' + l.email : '' %>"
+                    data-search="<%= [l.name, l.email, l.id].filter(Boolean).join(' ').toLowerCase() %>"
+                    hidden
+                  >
+                    <span><%= l.name %></span>
+                    <span class="small muted"><%= l.email || 'Lead #' + l.id %><%= l.paid ? ' · Sudah bayar' : '' %></span>
+                  </button>
+                <% }) %>
+                <div class="lead-search-empty small muted" data-lead-empty hidden>Tidak ditemukan. Coba nama, email, atau ID lain.</div>
+              </div>
+            </div>
+            <p class="small muted mt-sm" data-lead-status aria-live="polite">
+              <%= selectedLead ? 'Terpilih: ' + selectedLead.name : 'Cari dari Lead WhatsApp yang tersedia di Insightly.' %>
+            </p>
+            <% if (selectedLead) { %><button class="btn btn-ghost btn-sm mt-sm" type="button" data-clear-lead>Lepas hubungan ke lead</button><% } %>
             <% if (suggestedLeadId) { %><p class="small muted">Lead terdeteksi dari kode tiket pada summary. Klik Simpan untuk menghubungkan.</p><% } %>
             <button class="btn btn-primary mt" type="submit" style="width:100%"><%- icon('link', 15) %> Simpan</button>
           </form>
@@ -161,4 +201,93 @@
     </div></div><% } %>
   </div>
 </div>
+<script>
+  document.querySelectorAll('[data-lead-search]').forEach(function (search) {
+    var form = search.closest('form');
+    var input = search.querySelector('[data-lead-query]');
+    var leadId = search.querySelector('[data-lead-id]');
+    var clearLead = search.querySelector('[data-lead-clear]');
+    var results = search.querySelector('.lead-search-results');
+    var options = Array.from(search.querySelectorAll('[data-lead-option]'));
+    var empty = search.querySelector('[data-lead-empty]');
+    var status = form.querySelector('[data-lead-status]');
+    var clearButton = form.querySelector('[data-clear-lead]');
+
+    function hideResults() {
+      results.hidden = true;
+      input.setAttribute('aria-expanded', 'false');
+    }
+
+    function filterResults() {
+      var terms = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      leadId.value = '';
+      clearLead.value = 'false';
+      if (clearButton) clearButton.hidden = false;
+      if (!terms.length) {
+        options.forEach(function (option) { option.hidden = true; });
+        empty.hidden = true;
+        hideResults();
+        return;
+      }
+
+      var shown = 0;
+      options.forEach(function (option) {
+        var matches = terms.every(function (term) { return option.dataset.search.indexOf(term) !== -1; });
+        option.hidden = !matches || shown >= 10;
+        if (matches && shown < 10) shown += 1;
+      });
+      empty.hidden = shown > 0;
+      results.hidden = false;
+      input.setAttribute('aria-expanded', 'true');
+    }
+
+    input.addEventListener('input', filterResults);
+    input.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') {
+        hideResults();
+      } else if (event.key === 'Enter' && !results.hidden) {
+        var firstOption = options.find(function (option) { return !option.hidden; });
+        if (firstOption) {
+          event.preventDefault();
+          firstOption.click();
+        }
+      }
+    });
+
+    options.forEach(function (option) {
+      option.addEventListener('click', function () {
+        leadId.value = option.dataset.leadId;
+        clearLead.value = 'false';
+        input.value = option.dataset.label;
+        status.textContent = 'Terpilih: ' + option.querySelector('span').textContent;
+        if (clearButton) clearButton.hidden = false;
+        hideResults();
+      });
+    });
+
+    if (clearButton) {
+      clearButton.addEventListener('click', function () {
+        leadId.value = '';
+        clearLead.value = 'true';
+        input.value = '';
+        status.textContent = 'Hubungan ke Lead akan dilepas saat disimpan.';
+        clearButton.hidden = true;
+        input.focus();
+        hideResults();
+      });
+    }
+
+    form.addEventListener('submit', function (event) {
+      if (!leadId.value && clearLead.value !== 'true') {
+        event.preventDefault();
+        status.textContent = 'Pilih Lead dari hasil pencarian sebelum menyimpan.';
+        input.focus();
+      }
+    });
+
+    document.addEventListener('click', function (event) {
+      if (!search.contains(event.target)) hideResults();
+    });
+  });
+</script>
 <%- include('partials/bottom') %>
