@@ -82,7 +82,18 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -0.01em; }
   color: #c9d4e6; padding: 9px 10px; border-radius: 8px; font-weight: 500;
   margin-bottom: 2px;
 }
-.nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #8392aa rgba(255, 255, 255, 0.06);
+  scrollbar-width: thin;
+}
+.nav::-webkit-scrollbar { width: 8px; }
+.nav::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.06); border-radius: 999px; }
+.nav::-webkit-scrollbar-thumb { background: #8392aa; border: 2px solid var(--navy); border-radius: 999px; }
+.nav::-webkit-scrollbar-thumb:hover { background: #aab6c8; }
 .nav a:hover { background: rgba(255, 255, 255, 0.06); text-decoration: none; color: #fff; }
 .nav a.active { background: var(--navy-2); color: #fff; box-shadow: inset 3px 0 0 #3d6ef5; }
 .nav .badge-count {
