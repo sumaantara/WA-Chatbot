@@ -5,6 +5,7 @@
 -- Data Lead sendiri TETAP diambil langsung dari Insightly (tidak disalin).
 -- Tabel di sini menyimpan data yang TIDAK ada di Insightly:
 --   bot_contacts          -> statistik chat masuk dari bot WhatsApp (dikirim bot)
+--   initial_assessments   -> jawaban assessment chatbot per Lead
 --   consultation_bookings -> booking & status bayar konsultasi (Acuity via Zapier / manual)
 --   meeting_summaries     -> meeting summary (Granola via Zapier / manual)
 --   loa_documents         -> LOA per lead
@@ -94,6 +95,28 @@ CREATE INDEX IF NOT EXISTS idx_bot_contacts_email ON bot_contacts (lower(email))
 CREATE INDEX IF NOT EXISTS idx_bot_contacts_lead ON bot_contacts (insightly_lead_id);
 ALTER TABLE bot_contacts ADD COLUMN IF NOT EXISTS conversation_mode TEXT NOT NULL DEFAULT 'BOT';
 ALTER TABLE bot_contacts ADD COLUMN IF NOT EXISTS active_ticket_id BIGINT;
+
+-- Initial Assessment from the chatbot. This is separate from RMA meeting summaries.
+CREATE TABLE IF NOT EXISTS initial_assessments (
+  lead_id TEXT PRIMARY KEY CHECK (length(btrim(lead_id)) > 0),
+  category TEXT NOT NULL CHECK (category IN ('family_visa', 'gsm_working_visa')),
+  stage TEXT NOT NULL CHECK (stage IN ('pre_payment', 'payment', 'pre_consultation')),
+  assessment_answers JSONB NOT NULL CHECK (jsonb_typeof(assessment_answers) = 'object'),
+  missing_fields TEXT[] NOT NULL DEFAULT '{}' CHECK (cardinality(missing_fields) = 0),
+  collected_at TIMESTAMPTZ NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE initial_assessments ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE initial_assessments FROM PUBLIC;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    EXECUTE 'REVOKE ALL ON TABLE initial_assessments FROM anon';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    EXECUTE 'REVOKE ALL ON TABLE initial_assessments FROM authenticated';
+  END IF;
+END $$;
 
 -- Internal ticket actions are queued for the WhatsApp bot to deliver privately.
 CREATE TABLE IF NOT EXISTS case_ticket_closure_notifications (

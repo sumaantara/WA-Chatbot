@@ -15,8 +15,9 @@ Dashboard internal konsultan ONEderland Consulting:
 1. Upload semua file di folder ini ke repo GitHub `sumaantara/WA-Chatbot` (timpa yang lama). File yang dihapus di v5: `src/routes/leads.js` dan `src/views/leads-list.ejs`, jadi hapus juga dari repo.
 2. Di Render → service WA-Chatbot → **Environment**, tambahkan:
    - `INTEGRATION_TOKEN`: string acak panjang (lihat `.env.example`)
+   - `ASSESSMENT_DASHBOARD_TOKEN`: secret acak khusus untuk endpoint Initial Assessment; isi juga nilai yang sama di konfigurasi server chatbot
    - (opsional) `DASHBOARD_TIMEZONE`, `DEFAULT_CURRENCY`, `COMPANY_EMAIL_DOMAINS`, `PUBLIC_BASE_URL`
-3. Render otomatis deploy ulang. Tabel database baru dibuat **otomatis saat server start**, jadi tidak perlu `npm run db:migrate`. Data Meeting Summary & LOA lama tetap aman.
+3. Render otomatis deploy ulang. Tabel database baru dibuat **otomatis saat server start**, jadi tidak perlu `npm run db:migrate`. Data Initial Assessment, Meeting Summary & LOA lama tetap aman.
 4. Buka menu **Integrasi** di dashboard dan ikuti petunjuk untuk:
    - Zap **Granola → Dashboard** (meeting summary)
    - Zap **Acuity → Dashboard** (booking & status bayar)
@@ -39,10 +40,11 @@ Booking & summary dicocokkan ke lead lewat email (atau 9 digit terakhir nomor te
 
 ## Endpoint integrasi
 
-Semua `POST` wajib membawa header `Authorization: Bearer <INTEGRATION_TOKEN>` (atau `X-Api-Key`, atau `?token=`).
+Endpoint Granola dan Acuity menggunakan `Authorization: Bearer <INTEGRATION_TOKEN>` (atau `X-Api-Key`/`?token=`). Endpoint Initial Assessment memiliki token khusus dan hanya menerima header Bearer.
 
 - `POST /api/granola`: field: `summary` (wajib), `title`, `attendees`, `creator_name`, `creator_email`, `meeting_date`, `link`, `personal_notes`, `transcript`, opsional `lead_email`. Note yang sama (link sama) dikirim ulang = diperbarui, tidak dobel.
 - `POST /api/acuity`: field: `id` (wajib), `first_name`, `last_name`, `email`, `phone`, `type`, `calendar`, `datetime`, `price`, `paid`, `amount_paid`, opsional `status=canceled`. Booking dengan `id` sama = diperbarui.
+- `POST /api/initial-assessments`: Initial Assessment chatbot terpisah dari Meeting Summary, Note Insightly, dan LOA. Wajib HTTPS saat production dan header `Authorization: Bearer <ASSESSMENT_DASHBOARD_TOKEN>`. Body JSON wajib berisi `lead_id`, `category` (`family_visa` atau `gsm_working_visa`), `stage` (`pre_payment`, `payment`, atau `pre_consultation`), `assessment_answers`, `missing_fields: []`, dan `collected_at` berupa timestamp ISO 8601 dengan zona waktu. Semua jawaban harus string tidak kosong; `N/A` diterima. Key `assessment_answers`: `full_name`, `date_of_birth_or_age`, `current_location`, `nationality_citizenship`, `marital_status`, `children`, `previous_relationship`, `health_issue`, `character_issue`, `family_whereabouts`, `relatives_partners_in_australia`, `australian_visa`, `arrival_date`, `breach_of_visa_conditions`, `visa_refusal`, `visa_cancellation`, `overstay`, `immigration_travel_history`, `current_occupation`, `occupation_preference`, `english_test`, `english_test_type`, `english_test_date`, `previous_australian_company_sponsorship`, `skills_assessment`, `education_history`, `work_experience`. Data di-upsert sebagai satu record terbaru per `lead_id`; transkrip chat tidak diterima atau disimpan. Respons sukses: `{ "ok": true, "lead_id": "<id>", "updated": true }`.
 - `GET /api/health`: cek dashboard hidup.
 
 Catatan: Render paket Free tidur kalau sepi (~50 detik untuk bangun). Kalau Zap sesekali gagal karena timeout, Zapier biasanya bisa "Replay" run tersebut dari Zap History.

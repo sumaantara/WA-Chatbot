@@ -136,8 +136,9 @@ async function start() {
   }
   app.listen(PORT, () => {
     console.log(`[dashboard] ${businessName} Leads Dashboard jalan di http://localhost:${PORT}`);
-    if (!process.env.DATABASE_URL) console.warn("[dashboard] DATABASE_URL belum diisi -- data selain Leads tidak bisa disimpan.");
+    if (!process.env.DATABASE_URL) console.warn("[dashboard] DATABASE_URL belum diisi -- Initial Assessment, Meeting Summary, dan LOA tidak bisa disimpan.");
     if (!process.env.INTEGRATION_TOKEN) console.warn("[dashboard] INTEGRATION_TOKEN belum diisi -- endpoint Granola/Acuity menolak semua kiriman.");
+    if (!process.env.ASSESSMENT_DASHBOARD_TOKEN) console.warn("[dashboard] ASSESSMENT_DASHBOARD_TOKEN belum diisi -- Initial Assessment dari chatbot akan ditolak.");
   });
 }
 

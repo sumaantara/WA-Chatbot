@@ -5,15 +5,32 @@ import { createServer } from "node:http";
 
 import { createApiRouter } from "../src/routes/api.js";
 
-async function createHarness({ leads = [], botContacts = [], bookings = [], ticketMappings = [] } = {}) {
+async function createHarness({ leads = [], botContacts = [], bookings = [], ticketMappings = [], requireHttps = false } = {}) {
   const calls = [];
+  const initialAssessments = new Map();
   const app = express();
+  app.set("trust proxy", 1);
   app.use("/api", createApiRouter({
     pool: { testing: true },
     integrationToken: "granola-test-token",
+    assessmentToken: "assessment-test-token",
+    requireHttps: () => requireHttps,
     loadLeads: async () => ({ leads }),
     query: async (sql, params = []) => {
       calls.push({ sql, params });
+
+      if (sql.includes("INSERT INTO initial_assessments")) {
+        const [leadId, category, stage, answers, missingFields, collectedAt] = params;
+        initialAssessments.set(leadId, {
+          lead_id: leadId,
+          category,
+          stage,
+          assessment_answers: JSON.parse(answers),
+          missing_fields: missingFields,
+          collected_at: collectedAt,
+        });
+        return { rows: [{ lead_id: leadId }] };
+      }
 
       if (sql.includes("FROM case_tickets AS ticket")) return { rows: ticketMappings };
       if (sql.includes("FROM bot_contacts")) return { rows: botContacts };
@@ -53,6 +70,7 @@ async function createHarness({ leads = [], botContacts = [], bookings = [], tick
 
   return {
     calls,
+    initialAssessments,
     close: () => new Promise((resolve, reject) => {
       server.close((error) => error ? reject(error) : resolve());
     }),
@@ -72,6 +90,58 @@ async function createHarness({ leads = [], botContacts = [], bookings = [], tick
       },
       body: JSON.stringify(payload),
     }),
+    postInitialAssessment: (payload, token = "assessment-test-token", { secure = true, headers = {}, rawBody } = {}) => fetch(`${baseUrl}/api/initial-assessments`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(secure ? { "x-forwarded-proto": "https" } : {}),
+        ...headers,
+      },
+      body: rawBody === undefined ? JSON.stringify(payload) : rawBody,
+    }),
+  };
+}
+
+const initialAssessmentAnswers = {
+  full_name: "Test Client",
+  date_of_birth_or_age: "1990-01-01",
+  current_location: "Offshore, Indonesia",
+  nationality_citizenship: "Indonesia",
+  marital_status: "Single",
+  children: "N/A",
+  previous_relationship: "N/A",
+  health_issue: "No",
+  character_issue: "No",
+  family_whereabouts: "Indonesia",
+  relatives_partners_in_australia: "N/A",
+  australian_visa: "N/A",
+  arrival_date: "N/A",
+  breach_of_visa_conditions: "No",
+  visa_refusal: "No",
+  visa_cancellation: "No",
+  overstay: "No",
+  immigration_travel_history: "Indonesia",
+  current_occupation: "Engineer",
+  occupation_preference: "Engineer",
+  english_test: "Yes",
+  english_test_type: "IELTS",
+  english_test_date: "2026-01-15",
+  previous_australian_company_sponsorship: "No",
+  skills_assessment: "No",
+  education_history: "Bachelor degree",
+  work_experience: "Five years",
+};
+
+function validInitialAssessment(overrides = {}) {
+  return {
+    lead_id: "82800601",
+    category: "family_visa",
+    stage: "pre_payment",
+    assessment_answers: { ...initialAssessmentAnswers },
+    missing_fields: [],
+    collected_at: "2026-12-17T06:00:00.000Z",
+    ...overrides,
   };
 }
 
@@ -82,6 +152,116 @@ const matchingLead = {
   EMAIL: "hilyah@example.com",
   PHONE: "+61400000000",
 };
+
+test("Initial Assessment requires its Bearer token and rejects other token transports", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.close());
+
+  const missing = await harness.postInitialAssessment(validInitialAssessment(), null);
+  assert.equal(missing.status, 401);
+
+  const nonBearer = await harness.postInitialAssessment(validInitialAssessment(), null, {
+    headers: { "x-api-key": "assessment-test-token" },
+  });
+  assert.equal(nonBearer.status, 401);
+  assert.deepEqual(harness.calls, []);
+});
+
+test("Initial Assessment validates required fields, types, enums, missing fields and ISO timestamp", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.close());
+
+  const invalidPayloads = [
+    validInitialAssessment({ category: "other" }),
+    validInitialAssessment({ stage: "consultation" }),
+    validInitialAssessment({ collected_at: "2026-02-30T12:00:00Z" }),
+    validInitialAssessment({ missing_fields: ["full_name"] }),
+    validInitialAssessment({
+      assessment_answers: { ...initialAssessmentAnswers, full_name: 42 },
+    }),
+    validInitialAssessment({
+      assessment_answers: Object.fromEntries(
+        Object.entries(initialAssessmentAnswers).filter(([field]) => field !== "work_experience")
+      ),
+    }),
+  ];
+
+  for (const payload of invalidPayloads) {
+    const response = await harness.postInitialAssessment(payload);
+    assert.equal(response.status, 400);
+    const body = await response.json();
+    assert.equal(body.ok, false);
+    assert.ok(Array.isArray(body.details) && body.details.length > 0);
+  }
+  assert.deepEqual(harness.calls, []);
+});
+
+test("Initial Assessment requires HTTPS when configured for deployment", async (t) => {
+  const harness = await createHarness({ requireHttps: true });
+  t.after(() => harness.close());
+
+  const response = await harness.postInitialAssessment(validInitialAssessment(), "assessment-test-token", {
+    secure: false,
+  });
+  assert.equal(response.status, 426);
+  assert.deepEqual(harness.calls, []);
+});
+
+test("Initial Assessment requires JSON content type and rejects malformed JSON", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.close());
+
+  const wrongContentType = await harness.postInitialAssessment(validInitialAssessment(), "assessment-test-token", {
+    headers: { "content-type": "text/plain" },
+  });
+  assert.equal(wrongContentType.status, 400);
+
+  const malformedJson = await harness.postInitialAssessment(null, "assessment-test-token", {
+    rawBody: "{",
+  });
+  assert.equal(malformedJson.status, 400);
+  assert.deepEqual(harness.calls, []);
+});
+
+test("Initial Assessment stores the first payload for a Lead", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.close());
+
+  const response = await harness.postInitialAssessment(validInitialAssessment());
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    ok: true,
+    lead_id: "82800601",
+    updated: true,
+  });
+
+  const insert = harness.calls.find((call) => call.sql.includes("INSERT INTO initial_assessments"));
+  assert.ok(insert);
+  assert.match(insert.sql, /ON CONFLICT \(lead_id\) DO UPDATE/);
+  assert.equal(insert.params[0], "82800601");
+  assert.equal(harness.initialAssessments.size, 1);
+});
+
+test("Initial Assessment UPSERT replaces corrected data for the same Lead", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.close());
+
+  await harness.postInitialAssessment(validInitialAssessment());
+  const correctedAnswers = { ...initialAssessmentAnswers, current_occupation: "Registered Nurse" };
+  const corrected = validInitialAssessment({
+    category: "gsm_working_visa",
+    stage: "pre_consultation",
+    assessment_answers: correctedAnswers,
+    collected_at: "2026-12-17T07:00:00.000Z",
+  });
+  const response = await harness.postInitialAssessment(corrected);
+
+  assert.equal(response.status, 200);
+  assert.equal(harness.calls.filter((call) => call.sql.includes("INSERT INTO initial_assessments")).length, 2);
+  assert.equal(harness.initialAssessments.size, 1);
+  assert.equal(harness.initialAssessments.get("82800601").category, "gsm_working_visa");
+  assert.equal(harness.initialAssessments.get("82800601").assessment_answers.current_occupation, "Registered Nurse");
+});
 
 test("Acuity mencocokkan email ke Lead dari consultation_bookings", async (t) => {
   const harness = await createHarness({

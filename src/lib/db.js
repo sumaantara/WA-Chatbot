@@ -1,6 +1,6 @@
 // Koneksi Postgres (Supabase atau Postgres lain apapun lewat DATABASE_URL).
-// Dipakai HANYA untuk menyimpan data yang TIDAK ada di Insightly: Meeting
-// Summary (input manual konsultan) dan LOA (teks/link, untuk versi pertama).
+// Dipakai untuk menyimpan data yang TIDAK ada di Insightly: Initial Assessment,
+// Meeting Summary (input manual konsultan), dan LOA (teks/link).
 // Data Lead sendiri TIDAK disimpan di sini -- selalu diambil langsung dari
 // Insightly API tiap dashboard dibuka (keputusan eksplisit pemilik bisnis,
 // 2026-11-24: "langsung dari Insightly tiap kali dashboard dibuka").
@@ -14,7 +14,7 @@ const { Pool } = pg;
 
 if (!process.env.DATABASE_URL) {
   console.warn(
-    "[db] PERINGATAN: DATABASE_URL belum diisi di .env -- dashboard akan error saat mencoba baca/tulis Meeting Summary atau LOA. Leads dari Insightly tetap bisa tampil."
+    "[db] PERINGATAN: DATABASE_URL belum diisi di .env -- dashboard tidak bisa menyimpan Initial Assessment, Meeting Summary, atau LOA. Leads dari Insightly tetap bisa tampil."
   );
 }
 

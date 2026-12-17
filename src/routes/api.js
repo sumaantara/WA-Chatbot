@@ -4,11 +4,12 @@
 //   POST /api/acuity   -> booking & status bayar dari Acuity (trigger
 //                         "New Appointment" / "Appointment Rescheduled" /
 //                         "Appointment Canceled")
+//   POST /api/initial-assessments -> jawaban assessment chatbot, terpisah dari
+//                                   Meeting Summary dan LOA
 //   GET  /api/health   -> cek dashboard hidup (tanpa token)
 //
-// Semua endpoint POST wajib membawa token INTEGRATION_TOKEN, lewat salah
-// satu: header "Authorization: Bearer <token>", header "X-Api-Key: <token>",
-// atau query "?token=<token>".
+// Granola/Acuity memakai INTEGRATION_TOKEN lewat Bearer, X-Api-Key, atau query.
+// Initial Assessment memakai ASSESSMENT_DASHBOARD_TOKEN lewat Bearer saja.
 
 import crypto from "node:crypto";
 import express from "express";
@@ -16,6 +17,126 @@ import { query, pool } from "../lib/db.js";
 import { loadLeads } from "../lib/data.js";
 import { normEmail, normPhone, extractEmails } from "../lib/match.js";
 import { buildGranolaTitle, classifyCaseManagerCategory, extractCaseTicketCodes, normalizeName, resolveUniqueMatch, structureGranolaSummary } from "../lib/granola.js";
+
+const INITIAL_ASSESSMENT_CATEGORIES = new Set(["family_visa", "gsm_working_visa"]);
+const INITIAL_ASSESSMENT_STAGES = new Set(["pre_payment", "payment", "pre_consultation"]);
+const INITIAL_ASSESSMENT_ANSWER_FIELDS = [
+  "full_name",
+  "date_of_birth_or_age",
+  "current_location",
+  "nationality_citizenship",
+  "marital_status",
+  "children",
+  "previous_relationship",
+  "health_issue",
+  "character_issue",
+  "family_whereabouts",
+  "relatives_partners_in_australia",
+  "australian_visa",
+  "arrival_date",
+  "breach_of_visa_conditions",
+  "visa_refusal",
+  "visa_cancellation",
+  "overstay",
+  "immigration_travel_history",
+  "current_occupation",
+  "occupation_preference",
+  "english_test",
+  "english_test_type",
+  "english_test_date",
+  "previous_australian_company_sponsorship",
+  "skills_assessment",
+  "education_history",
+  "work_experience",
+];
+const INITIAL_ASSESSMENT_BODY_FIELDS = [
+  "lead_id",
+  "category",
+  "stage",
+  "assessment_answers",
+  "missing_fields",
+  "collected_at",
+];
+
+function isIsoTimestamp(value) {
+  if (typeof value !== "string") return false;
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/.exec(value);
+  if (!match) return false;
+
+  const date = new Date(`${match[1]}T00:00:00.000Z`);
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== match[1]) return false;
+  if (Number(match[2]) > 23 || Number(match[3]) > 59 || Number(match[4]) > 59) return false;
+  if (match[5] !== "Z") {
+    const [offsetHours, offsetMinutes] = match[5].slice(1).split(":").map(Number);
+    if (offsetHours > 23 || offsetMinutes > 59) return false;
+  }
+  return Number.isFinite(Date.parse(value));
+}
+
+function validateInitialAssessment(body) {
+  const errors = [];
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { errors: ["Body harus berupa object JSON."] };
+  }
+
+  for (const field of INITIAL_ASSESSMENT_BODY_FIELDS) {
+    if (!Object.prototype.hasOwnProperty.call(body, field)) errors.push(`Field '${field}' wajib diisi.`);
+  }
+  if (Object.keys(body).some((field) => !INITIAL_ASSESSMENT_BODY_FIELDS.includes(field))) {
+    errors.push("Body berisi field yang tidak didukung.");
+  }
+
+  if (typeof body.lead_id !== "string" || !body.lead_id.trim()) {
+    errors.push("Field 'lead_id' harus berupa string yang tidak kosong.");
+  }
+  if (!INITIAL_ASSESSMENT_CATEGORIES.has(body.category)) {
+    errors.push("Field 'category' harus 'family_visa' atau 'gsm_working_visa'.");
+  }
+  if (!INITIAL_ASSESSMENT_STAGES.has(body.stage)) {
+    errors.push("Field 'stage' harus 'pre_payment', 'payment', atau 'pre_consultation'.");
+  }
+
+  const answers = body.assessment_answers;
+  if (!answers || typeof answers !== "object" || Array.isArray(answers)) {
+    errors.push("Field 'assessment_answers' harus berupa object.");
+  } else {
+    for (const field of INITIAL_ASSESSMENT_ANSWER_FIELDS) {
+      if (!Object.prototype.hasOwnProperty.call(answers, field)) {
+        errors.push(`Field 'assessment_answers.${field}' wajib diisi.`);
+      } else if (typeof answers[field] !== "string" || !answers[field].trim()) {
+        errors.push(`Field 'assessment_answers.${field}' harus berupa string yang tidak kosong.`);
+      }
+    }
+    if (Object.keys(answers).some((field) => !INITIAL_ASSESSMENT_ANSWER_FIELDS.includes(field))) {
+      errors.push("'assessment_answers' berisi field yang tidak didukung.");
+    }
+  }
+
+  if (!Array.isArray(body.missing_fields)) {
+    errors.push("Field 'missing_fields' harus berupa array.");
+  } else if (body.missing_fields.length > 0) {
+    errors.push("Field 'missing_fields' harus kosong sebelum assessment dikirim.");
+  }
+
+  if (!isIsoTimestamp(body.collected_at)) {
+    errors.push("Field 'collected_at' harus berupa timestamp ISO 8601 valid dengan zona waktu.");
+  }
+
+  if (errors.length) return { errors };
+  return {
+    errors,
+    payload: {
+      lead_id: body.lead_id.trim(),
+      category: body.category,
+      stage: body.stage,
+      assessment_answers: Object.fromEntries(
+        INITIAL_ASSESSMENT_ANSWER_FIELDS.map((field) => [field, answers[field].trim()])
+      ),
+      missing_fields: [],
+      collected_at: new Date(body.collected_at).toISOString(),
+    },
+  };
+}
 
 /**
  * Membuat API router dengan dependency yang bisa diganti saat pengujian.
@@ -26,10 +147,10 @@ export function createApiRouter({
   pool: dbPool = pool,
   loadLeads: getLeads = loadLeads,
   integrationToken = () => process.env.INTEGRATION_TOKEN,
+  assessmentToken = () => process.env.ASSESSMENT_DASHBOARD_TOKEN,
+  requireHttps = () => process.env.NODE_ENV === "production",
 } = {}) {
   const router = express.Router();
-  router.use(express.json({ limit: "5mb" }));
-  router.use(express.urlencoded({ extended: true, limit: "5mb" }));
 
 const OWN_DOMAINS = (process.env.COMPANY_EMAIL_DOMAINS || "onederland.com.au,onederland.com")
   .split(",")
@@ -53,6 +174,28 @@ function requireToken(req, res, next) {
     return res.status(401).json({ ok: false, error: "Token salah atau tidak ada." });
   }
   if (!dbPool) return res.status(503).json({ ok: false, error: "DATABASE_URL belum diisi." });
+  next();
+}
+
+function requireAssessmentToken(req, res, next) {
+  const expected = typeof assessmentToken === "function" ? assessmentToken() : assessmentToken;
+  if (!expected) {
+    return res.status(503).json({ ok: false, error: "ASSESSMENT_DASHBOARD_TOKEN belum dikonfigurasi." });
+  }
+  const authorization = req.get("authorization") || "";
+  const match = /^Bearer ([^\s]+)$/i.exec(authorization);
+  if (!match || !tokensMatch(match[1], expected)) {
+    return res.status(401).json({ ok: false, error: "Autentikasi Bearer gagal." });
+  }
+  if (!dbPool) return res.status(503).json({ ok: false, error: "DATABASE_URL belum diisi." });
+  next();
+}
+
+function requireAssessmentHttps(req, res, next) {
+  const httpsRequired = typeof requireHttps === "function" ? requireHttps() : requireHttps;
+  if (httpsRequired && !req.secure) {
+    return res.status(426).json({ ok: false, error: "Endpoint hanya menerima koneksi HTTPS." });
+  }
   next();
 }
 
@@ -167,6 +310,57 @@ async function findLeadFor({ emails = [], phone = null, clientName = null, caseT
   const matchResult = resolveUniqueMatch(candidates);
   return matchResult.status === "MATCHED" ? { ...matchResult, ...matchResult.match } : matchResult;
 }
+
+router.post(
+  "/initial-assessments",
+  requireAssessmentToken,
+  requireAssessmentHttps,
+  (req, res, next) => {
+    if (!req.is("application/json")) {
+      return res.status(400).json({ ok: false, error: "Content-Type harus application/json." });
+    }
+    next();
+  },
+  express.json({ limit: "256kb" }),
+  async (req, res) => {
+    const { errors, payload } = validateInitialAssessment(req.body);
+    if (errors.length) {
+      return res.status(400).json({ ok: false, error: "Payload Initial Assessment tidak valid.", details: errors });
+    }
+
+    try {
+      const result = await dbQuery(
+        `INSERT INTO initial_assessments
+           (lead_id, category, stage, assessment_answers, missing_fields, collected_at)
+         VALUES ($1, $2, $3, $4::jsonb, $5::text[], $6::timestamptz)
+         ON CONFLICT (lead_id) DO UPDATE SET
+           category = EXCLUDED.category,
+           stage = EXCLUDED.stage,
+           assessment_answers = EXCLUDED.assessment_answers,
+           missing_fields = EXCLUDED.missing_fields,
+           collected_at = EXCLUDED.collected_at,
+           updated_at = now()
+         RETURNING lead_id`,
+        [
+          payload.lead_id,
+          payload.category,
+          payload.stage,
+          JSON.stringify(payload.assessment_answers),
+          payload.missing_fields,
+          payload.collected_at,
+        ]
+      );
+      if (!result.rows[0]) throw new Error("Initial Assessment upsert returned no row.");
+      res.status(200).json({ ok: true, lead_id: result.rows[0].lead_id, updated: true });
+    } catch {
+      console.error("[api/initial-assessments] Penyimpanan Initial Assessment gagal.");
+      res.status(500).json({ ok: false, error: "Gagal menyimpan Initial Assessment." });
+    }
+  }
+);
+
+router.use(express.json({ limit: "5mb" }));
+router.use(express.urlencoded({ extended: true, limit: "5mb" }));
 
 router.get("/health", (req, res) => {
   res.json({ ok: true, time: new Date().toISOString() });
@@ -363,6 +557,16 @@ router.post("/acuity", requireToken, async (req, res) => {
     console.error("[api/acuity] Error:", err);
     res.status(500).json({ ok: false, error: err.message });
   }
+});
+
+router.use((err, req, res, next) => {
+  if (req.path === "/initial-assessments") {
+    const message = err?.type === "entity.too.large"
+      ? "Ukuran payload Initial Assessment melebihi batas."
+      : "Body Initial Assessment harus berupa JSON valid.";
+    return res.status(400).json({ ok: false, error: message });
+  }
+  next(err);
 });
 
   return router;
