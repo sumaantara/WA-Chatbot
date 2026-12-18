@@ -9,6 +9,7 @@ import {
   structureGranolaSummary,
 } from "../src/lib/granola.js";
 import { buildLoaPreview } from "../src/lib/loa.js";
+import { enrichDashboardLeads } from "../src/lib/data.js";
 
 test("Ticket 13 category maps refusal/cancellation/overstay to family_visa", () => {
   assert.equal(classifyCaseManagerCategory("refusal-cancellation-overstay"), "family_visa");
@@ -59,6 +60,32 @@ test("summary always has four headings and does not invent missing section conte
 test("unstructured chatbot notes remain visible as source notes", () => {
   const source = "Case Ticket: TKT-1796629636052-509\nPengguna ingin mengajukan banding.";
   assert.equal(structureGranolaSummary(source), `## Source Notes\n${source}`);
+});
+
+test("meeting summary becomes the stage only after the client has paid", () => {
+  const rawLead = {
+    LEAD_ID: "82800601",
+    FIRST_NAME: "Hilyah",
+    LAST_NAME: "Example",
+    EMAIL: "hilyah@example.com",
+  };
+  const summary = {
+    id: 501,
+    insightly_lead_id: "82800601",
+  };
+  const unpaid = enrichDashboardLeads(
+    [rawLead],
+    { contacts: [], bookings: [{ id: 701, insightly_lead_id: "82800601", paid: false, canceled: false }], summaries: [summary] }
+  )[0];
+  assert.equal(unpaid.stage, "booked");
+  assert.equal(unpaid.meetingSummaryReady, false);
+
+  const paid = enrichDashboardLeads(
+    [rawLead],
+    { contacts: [], bookings: [{ id: 701, insightly_lead_id: "82800601", paid: true, canceled: false }], summaries: [summary] }
+  )[0];
+  assert.equal(paid.stage, "summary");
+  assert.equal(paid.meetingSummaryReady, true);
 });
 
 test("LOA preview uses only supplied meeting details and flags missing information", () => {

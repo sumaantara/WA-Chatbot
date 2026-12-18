@@ -383,6 +383,108 @@ async function searchLead(fieldName, fieldValue, matches) {
   return Array.isArray(leads) ? leads.find(matches) || null : null;
 }
 
+async function searchLeads(fieldName, fieldValue) {
+  const url = `${apiBase()}/Leads/Search?field_name=${encodeURIComponent(fieldName)}&field_value=${encodeURIComponent(fieldValue)}&top=100`;
+  const res = await throttledFetch(url, { headers: authHeader() });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Insightly API error (HTTP ${res.status}): ${body.slice(0, 300)}`);
+  }
+  const leads = await res.json();
+  return Array.isArray(leads) ? leads : [];
+}
+
+export async function findOrCreateAcuityLead({ email, phone, name }) {
+  if (!isInsightlyConfigured()) {
+    throw new Error("INSIGHTLY_API_KEY/INSIGHTLY_POD belum diisi di .env");
+  }
+
+  const candidates = new Map();
+  const normalizedEmail = String(email || "").trim().toLowerCase();
+  const normalizedPhone = String(phone || "").replace(/\D/g, "");
+
+  if (normalizedEmail) {
+    const leads = await searchLeads("EMAIL", normalizedEmail);
+    for (const lead of leads) {
+      if (
+        lead?.LEAD_ID &&
+        String(lead.EMAIL || "").trim().toLowerCase() === normalizedEmail
+      ) {
+        candidates.set(String(lead.LEAD_ID), lead);
+      }
+    }
+  }
+  if (normalizedPhone) {
+    const leads = await searchLeads("PHONE", normalizedPhone);
+    for (const lead of leads) {
+      const candidatePhone = String(lead.PHONE || "").replace(/\D/g, "");
+      if (
+        lead?.LEAD_ID &&
+        candidatePhone.length >= 9 &&
+        candidatePhone.slice(-9) === normalizedPhone.slice(-9)
+      ) {
+        candidates.set(String(lead.LEAD_ID), lead);
+      }
+    }
+  }
+
+  if (candidates.size > 1) {
+    return { status: "AMBIGUOUS", candidates: [...candidates.values()].map((lead) => ({
+      id: String(lead.LEAD_ID),
+      name: [lead.FIRST_NAME, lead.LAST_NAME].filter(Boolean).join(" "),
+      email: lead.EMAIL || null,
+    })) };
+  }
+  if (candidates.size === 1) {
+    const lead = candidates.values().next().value;
+    return {
+      status: "MATCHED",
+      match: {
+        id: String(lead.LEAD_ID),
+        name: [lead.FIRST_NAME, lead.LAST_NAME].filter(Boolean).join(" "),
+        email: lead.EMAIL || normalizedEmail || null,
+      },
+    };
+  }
+
+  const nameParts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (!nameParts.length && !normalizedEmail && !normalizedPhone) {
+    return { status: "NO_MATCH", candidates: [] };
+  }
+
+  const lastName = nameParts.pop() || "Acuity Booking";
+  const payload = {
+    LAST_NAME: lastName,
+    ORGANISATION_NAME: CASE_TICKET_ORGANISATION_NAME,
+  };
+  if (nameParts.length) payload.FIRST_NAME = nameParts.join(" ");
+  if (normalizedEmail) payload.EMAIL = normalizedEmail;
+  if (normalizedPhone) payload.PHONE = normalizedPhone;
+
+  const res = await throttledFetch(`${apiBase()}/Leads`, {
+    method: "POST",
+    headers: { ...authHeader(), "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Insightly API error (HTTP ${res.status}): ${body.slice(0, 300)}`);
+  }
+  const lead = await res.json();
+  if (!lead?.LEAD_ID) {
+    throw new Error("Insightly berhasil menerima Lead Acuity tetapi tidak mengembalikan LEAD_ID.");
+  }
+  return {
+    status: "MATCHED",
+    created: true,
+    match: {
+      id: String(lead.LEAD_ID),
+      name: [lead.FIRST_NAME, lead.LAST_NAME].filter(Boolean).join(" ") || String(name || "").trim(),
+      email: lead.EMAIL || normalizedEmail || null,
+    },
+  };
+}
+
 function caseTicketDescription(ticket, includeSummary = true) {
   const ticketCode = String(ticket.ticket_code || ticket.id);
   const startMarker = `[Case Ticket: ${ticketCode}]`;
@@ -398,6 +500,64 @@ function caseTicketDescription(ticket, includeSummary = true) {
     endMarker,
   ].filter(Boolean);
   return { startMarker, endMarker, block: lines.join("\n") };
+}
+
+function caseTicketNote(ticket) {
+  const ticketCode = String(ticket.ticket_code || ticket.id);
+  const marker = `[Dashboard Case Ticket: ${ticketCode}]`;
+  const details = [
+    marker,
+    `Ticket code: ${ticketCode}`,
+    ticket.case_manager_category && `Case manager category: ${ticket.case_manager_category}`,
+    ticket.status && `Status: ${ticket.status}`,
+    ticket.visa_category && `Visa category: ${ticket.visa_category}`,
+    ticket.complexity_reason && `Complexity reason: ${ticket.complexity_reason}`,
+    ticket.case_summary && `Case summary: ${ticket.case_summary}`,
+  ].filter(Boolean);
+  return {
+    TITLE: `Case ticket ${ticketCode}`,
+    BODY: details.join("\n"),
+  };
+}
+
+async function upsertCaseTicketNote(leadId, ticket) {
+  const ticketCode = String(ticket.ticket_code || ticket.id);
+  const marker = `[Dashboard Case Ticket: ${ticketCode}]`;
+  const payload = caseTicketNote(ticket);
+  const existingNote = (await leadNotes(leadId))
+    .find((note) => String(note.BODY || "").includes(marker));
+
+  if (existingNote) {
+    const noteId = String(existingNote.NOTE_ID || "");
+    if (!/^\d+$/.test(noteId)) {
+      throw new Error("Note tiket Insightly ditemukan, tetapi ID Note tidak valid.");
+    }
+    const res = await throttledFetch(`${apiBase()}/Leads/${encodeURIComponent(leadId)}/Notes`, {
+      method: "PUT",
+      headers: { ...authHeader(), "Content-Type": "application/json" },
+      body: JSON.stringify({ ...payload, NOTE_ID: numericNoteId(noteId) }),
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      throw new Error(`Insightly API error (HTTP ${res.status}): ${body.slice(0, 300)}`);
+    }
+    return { noteId, action: "updated" };
+  }
+
+  const res = await throttledFetch(`${apiBase()}/Leads/${encodeURIComponent(leadId)}/Notes`, {
+    method: "POST",
+    headers: { ...authHeader(), "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Insightly API error (HTTP ${res.status}): ${body.slice(0, 300)}`);
+  }
+  const note = await res.json();
+  if (!/^\d+$/.test(String(note?.NOTE_ID || ""))) {
+    throw new Error("Insightly menerima Note tiket tetapi tidak mengembalikan NOTE_ID yang valid.");
+  }
+  return { noteId: String(note.NOTE_ID), action: "created" };
 }
 
 function mergeCaseTicketDescription(description, ticket) {
@@ -464,13 +624,12 @@ async function updateLeadForCaseTicket(leadId, description) {
   }
 }
 
-async function createLeadFromCaseTicket(ticket, description) {
+async function createLeadFromCaseTicket(ticket) {
   const contactName = String(ticket.bot_contact_name || "").trim();
   const nameParts = contactName.split(/\s+/).filter(Boolean);
   const lastName = nameParts.length ? nameParts.pop() : `Ticket ${ticket.ticket_code || ticket.id}`;
   const payload = {
     LAST_NAME: lastName,
-    LEAD_DESCRIPTION: description,
     LEAD_SOURCE_ID: CHATBOT_LEAD_SOURCE_ID,
     ORGANISATION_NAME: CASE_TICKET_ORGANISATION_NAME,
   };
@@ -500,10 +659,8 @@ export async function importCaseTicketToInsightly(ticket) {
   }
 
   let lead = null;
-  let linkedToThisTicket = false;
   if (ticket.insightly_lead_id) {
     lead = await getLeadById(ticket.insightly_lead_id);
-    linkedToThisTicket = Boolean(lead);
   }
   if (!lead && ticket.contact_insightly_lead_id) {
     lead = await getLeadById(ticket.contact_insightly_lead_id);
@@ -527,29 +684,14 @@ export async function importCaseTicketToInsightly(ticket) {
     );
   }
 
-  if (
-    lead &&
-    !linkedToThisTicket &&
-    !hasCaseTicketBlockForTicket(lead.LEAD_DESCRIPTION, ticket) &&
-    hasCaseTicketBlock(lead.LEAD_DESCRIPTION)
-  ) {
-    return { leadId: await createLeadFromCaseTicket(ticket, caseTicketDescription(ticket).block), action: "created" };
-  }
-
-  const description = mergeCaseTicketDescription(lead?.LEAD_DESCRIPTION, ticket);
   if (!lead) {
-    return { leadId: await createLeadFromCaseTicket(ticket, description), action: "created" };
+    const leadId = await createLeadFromCaseTicket(ticket);
+    const note = await upsertCaseTicketNote(leadId, ticket);
+    return { leadId, action: "created", noteId: note.noteId };
   }
 
-  if (
-    description !== String(lead.LEAD_DESCRIPTION || "").trim() ||
-    Number(lead.LEAD_SOURCE_ID) !== CHATBOT_LEAD_SOURCE_ID ||
-    String(lead.ORGANISATION_NAME || "").trim() !== CASE_TICKET_ORGANISATION_NAME
-  ) {
-    await updateLeadForCaseTicket(lead.LEAD_ID, description);
-    return { leadId: String(lead.LEAD_ID), action: "updated" };
-  }
-  return { leadId: String(lead.LEAD_ID), action: "unchanged" };
+  const note = await upsertCaseTicketNote(String(lead.LEAD_ID), ticket);
+  return { leadId: String(lead.LEAD_ID), action: note.action, noteId: note.noteId };
 }
 
 /**

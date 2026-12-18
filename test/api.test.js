@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 
 import { createApiRouter } from "../src/routes/api.js";
 
-async function createHarness({ leads = [], botContacts = [], bookings = [], ticketMappings = [], requireHttps = false } = {}) {
+async function createHarness({ leads = [], botContacts = [], bookings = [], ticketMappings = [], acuityLeadLookup = null, requireHttps = false } = {}) {
   const calls = [];
   const initialAssessments = new Map();
   const app = express();
@@ -16,6 +16,7 @@ async function createHarness({ leads = [], botContacts = [], bookings = [], tick
     assessmentToken: "assessment-test-token",
     requireHttps: () => requireHttps,
     loadLeads: async () => ({ leads }),
+    findOrCreateAcuityLead: acuityLeadLookup || (async () => ({ status: "NO_MATCH", candidates: [] })),
     query: async (sql, params = []) => {
       calls.push({ sql, params });
 
@@ -332,6 +333,45 @@ test("Acuity menyimpan booking tanpa menghubungkan Lead jika tidak ada kecocokan
   const insert = harness.calls.find((call) => call.sql.includes("INSERT INTO consultation_bookings"));
   assert.ok(insert);
   assert.equal(insert.params[1], null);
+});
+
+test("Acuity membuat Lead baru untuk klien baru yang tidak ada di mapping lokal", async (t) => {
+  let lookupParams;
+  const harness = await createHarness({
+    acuityLeadLookup: async (params) => {
+      lookupParams = params;
+      return {
+        status: "MATCHED",
+        created: true,
+        match: { id: "82800999", name: params.name, email: params.email },
+      };
+    },
+  });
+  t.after(() => harness.close());
+
+  const response = await harness.postAcuity({
+    id: "acuity-new-client",
+    first_name: "New",
+    last_name: "Client",
+    email: "new.client@example.com",
+    phone: "+61 400 111 222",
+  });
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    ok: true,
+    booking_id: 701,
+    paid: false,
+    canceled: false,
+    lead_id: "82800999",
+  });
+  assert.deepEqual(lookupParams, {
+    email: "new.client@example.com",
+    phone: "+61 400 111 222",
+    name: "New Client",
+  });
+  const insert = harness.calls.find((call) => call.sql.includes("INSERT INTO consultation_bookings"));
+  assert.equal(insert.params[1], "82800999");
 });
 
 test("Acuity tidak memilih Lead secara otomatis jika kandidat ambigu", async (t) => {

@@ -732,6 +732,14 @@ router.post("/tickets/:id/import-insightly", async (req, res) => {
       "UPDATE case_tickets SET insightly_lead_id = $1 WHERE id = $2",
       [result.leadId, ticket.id]
     );
+    await query(
+      `UPDATE bot_contacts
+       SET insightly_lead_id = $1,
+           synced_at = now()
+       WHERE jid = $2
+         AND (insightly_lead_id IS NULL OR insightly_lead_id = $1)`,
+      [result.leadId, ticket.contact_jid]
+    );
 
     if (wantsJson) return res.json({ ok: true, ...result });
     const saved = result.action === "created"

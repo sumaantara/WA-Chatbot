@@ -90,7 +90,8 @@ export function enrichDashboardLeads(rawLeads, { contacts, bookings, summaries }
       .filter((date) => date && date > new Date())
       .sort((a, b) => a - b)[0] || null;
     lead.summaries = summaries.filter((summary) => summary.insightly_lead_id && String(summary.insightly_lead_id) === lead.id);
-    lead.stage = lead.summaries.length ? "summary" : lead.paid ? "paid" : activeBookings.length ? "booked" : "lead";
+    lead.meetingSummaryReady = lead.paid && lead.summaries.length > 0;
+    lead.stage = lead.meetingSummaryReady ? "summary" : lead.paid ? "paid" : activeBookings.length ? "booked" : "lead";
     return lead;
   });
   leads.sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0));
@@ -151,7 +152,12 @@ export function computeMetrics(data, periodKey = "30d") {
   const qualifiedContacts = data.contacts.filter((c) => inRange(c.qualified_at));
   const leadsInRange = data.leads.filter((l) => inRange(l.createdAt));
   const paidLeads = data.leads.filter((l) => l.paid && inRange(l.paidAt));
-  const summariesInRange = data.summaries.filter((s) => inRange(s.created_at));
+  const paidLeadIds = new Set(paidLeads.map((lead) => String(lead.id)));
+  const summariesInRange = data.summaries.filter((summary) =>
+    summary.insightly_lead_id &&
+    paidLeadIds.has(String(summary.insightly_lead_id)) &&
+    inRange(summary.created_at)
+  );
 
   const funnel = [
     {

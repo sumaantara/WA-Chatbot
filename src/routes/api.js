@@ -17,6 +17,7 @@ import { query, pool } from "../lib/db.js";
 import { loadLeads } from "../lib/data.js";
 import { normEmail, normPhone, extractEmails } from "../lib/match.js";
 import { buildGranolaTitle, classifyCaseManagerCategory, extractCaseTicketCodes, normalizeName, resolveUniqueMatch, structureGranolaSummary } from "../lib/granola.js";
+import { findOrCreateAcuityLead } from "../lib/insightly.js";
 
 const INITIAL_ASSESSMENT_CATEGORIES = new Set(["family_visa", "gsm_working_visa"]);
 const INITIAL_ASSESSMENT_STAGES = new Set(["pre_payment", "payment", "pre_consultation"]);
@@ -146,6 +147,7 @@ export function createApiRouter({
   query: dbQuery = query,
   pool: dbPool = pool,
   loadLeads: getLeads = loadLeads,
+  findOrCreateAcuityLead: acuityLeadLookup = findOrCreateAcuityLead,
   integrationToken = () => process.env.INTEGRATION_TOKEN,
   assessmentToken = () => process.env.ASSESSMENT_DASHBOARD_TOKEN,
   requireHttps = () => process.env.NODE_ENV === "production",
@@ -510,7 +512,19 @@ router.post("/acuity", requireToken, async (req, res) => {
     const statusRaw = String(pick(b, "status", "action", "event") ?? "").toLowerCase();
     const canceled = /cancel/.test(statusRaw) || ["true", "1", "yes"].includes(String(pick(b, "canceled", "cancelled") ?? "").toLowerCase());
 
-    const lead = await findLeadFor({ emails: email ? [email] : [], phone });
+    const leadMatch = await findLeadFor({ emails: email ? [email] : [], phone, clientName: name });
+    let lead = leadMatch.status === "MATCHED" ? leadMatch.match : null;
+
+    if (!lead && leadMatch.status === "NEEDS_REVIEW" && leadMatch.candidates.length === 0) {
+      const acuityLeadMatch = await acuityLeadLookup({
+        email,
+        phone,
+        name,
+      });
+      if (acuityLeadMatch.status === "MATCHED") {
+        lead = acuityLeadMatch.match;
+      }
+    }
 
     const result = await dbQuery(
       `INSERT INTO consultation_bookings

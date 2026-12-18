@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 process.env.INSIGHTLY_API_KEY = "test-api-key";
 process.env.INSIGHTLY_POD = "na1";
-const { exportMeetingSummaryToInsightly } = await import("../src/lib/insightly.js");
+const { exportMeetingSummaryToInsightly, importCaseTicketToInsightly } = await import("../src/lib/insightly.js");
 const { buildLoaStudioDocument } = await import("../src/lib/loa-studio.js");
 
 const summary = {
@@ -112,6 +112,94 @@ test("does not export an unlinked summary", async () => {
     exportMeetingSummaryToInsightly({ ...summary, insightly_lead_id: null }),
     /dihubungkan ke Lead Insightly/
   );
+});
+
+test("imports a case ticket as a Note without modifying or duplicating an existing Lead", async (t) => {
+  const requests = [];
+  mockFetch(t, async (url, options = {}) => {
+    const request = { url: String(url), ...options };
+    requests.push(request);
+    if (request.url.endsWith("/Leads/82800601")) {
+      return jsonResponse({ LEAD_ID: 82800601, LEAD_DESCRIPTION: "Existing client description" });
+    }
+    if (request.url.includes("/Leads/82800601/Notes") && !request.method) {
+      return jsonResponse([]);
+    }
+    if (request.url.endsWith("/Leads/82800601/Notes") && request.method === "POST") {
+      return jsonResponse({ NOTE_ID: 9101 }, 201);
+    }
+    throw new Error(`Unexpected Insightly request: ${request.method || "GET"} ${request.url}`);
+  });
+
+  const ticket = {
+    id: 44,
+    ticket_code: "CASE-44",
+    insightly_lead_id: 82800601,
+    bot_contact_name: "Client Test",
+    bot_contact_email: "client@example.com",
+    bot_contact_phone: "08123456789",
+    case_manager_category: "family_visa",
+    status: "OPEN",
+    visa_category: "Partner Family",
+    complexity_reason: "Partner visa",
+    case_summary: "Client needs partner visa advice.",
+  };
+
+  const result = await importCaseTicketToInsightly(ticket);
+  assert.deepEqual(result, { leadId: "82800601", action: "created", noteId: "9101" });
+  assert.equal(requests.filter((request) => request.url.endsWith("/Leads/82800601") && request.method === "PUT").length, 0);
+  assert.equal(requests.filter((request) => request.method === "POST").length, 1);
+  const note = JSON.parse(requests.find((request) => request.method === "POST").body);
+  assert.match(note.BODY, /\[Dashboard Case Ticket: CASE-44\]/);
+  assert.match(note.BODY, /Client needs partner visa advice\./);
+});
+
+test("keeps a separate ticket and Note when the same Lead has a different case", async (t) => {
+  const requests = [];
+  const createdNotes = [];
+  mockFetch(t, async (url, options = {}) => {
+    const request = { url: String(url), ...options };
+    requests.push(request);
+    if (request.url.endsWith("/Leads/82800601")) {
+      return jsonResponse({ LEAD_ID: 82800601, LEAD_DESCRIPTION: "Existing client description" });
+    }
+    if (request.url.includes("/Leads/82800601/Notes") && !request.method) {
+      return jsonResponse(createdNotes);
+    }
+    if (request.url.endsWith("/Leads/82800601/Notes") && request.method === "POST") {
+      const note = { ...JSON.parse(request.body), NOTE_ID: 9101 + createdNotes.length };
+      createdNotes.push(note);
+      return jsonResponse(note, 201);
+    }
+    if (request.url.endsWith("/Leads/82800601/Notes") && request.method === "PUT") {
+      return jsonResponse({ NOTE_ID: JSON.parse(request.body).NOTE_ID }, 201);
+    }
+    throw new Error(`Unexpected Insightly request: ${request.method || "GET"} ${request.url}`);
+  });
+
+  const partnerTicket = {
+    id: 44,
+    ticket_code: "CASE-44",
+    insightly_lead_id: 82800601,
+    status: "OPEN",
+    visa_category: "Partner Family",
+    case_summary: "Partner visa case.",
+  };
+  const skillsTicket = {
+    id: 45,
+    ticket_code: "CASE-45",
+    insightly_lead_id: 82800601,
+    status: "OPEN",
+    visa_category: "Skilled Migration",
+    case_summary: "Skilled migration case.",
+  };
+
+  assert.equal((await importCaseTicketToInsightly(partnerTicket)).leadId, "82800601");
+  assert.equal((await importCaseTicketToInsightly(skillsTicket)).leadId, "82800601");
+  assert.equal(createdNotes.length, 2);
+  assert.equal(requests.filter((request) => request.url.endsWith("/Leads/82800601") && request.method === "PUT").length, 0);
+  assert.match(createdNotes[0].BODY, /\[Dashboard Case Ticket: CASE-44\]/);
+  assert.match(createdNotes[1].BODY, /\[Dashboard Case Ticket: CASE-45\]/);
 });
 
 test("prefills an editable LOA draft without exposing meeting notes as client advice", () => {

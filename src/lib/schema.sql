@@ -96,6 +96,25 @@ CREATE INDEX IF NOT EXISTS idx_bot_contacts_lead ON bot_contacts (insightly_lead
 ALTER TABLE bot_contacts ADD COLUMN IF NOT EXISTS conversation_mode TEXT NOT NULL DEFAULT 'BOT';
 ALTER TABLE bot_contacts ADD COLUMN IF NOT EXISTS active_ticket_id BIGINT;
 
+-- Sinkronisasi lead yang sudah teridentifikasi pada tiket ke kontak bot.
+-- Jalankan hanya jika satu JID punya tepat satu Lead unik agar tidak menimpa
+-- data yang masih ambigu.
+WITH unique_ticket_links AS (
+  SELECT ticket.contact_jid,
+         min(ticket.insightly_lead_id) AS insightly_lead_id
+  FROM case_tickets AS ticket
+  WHERE ticket.deleted_at IS NULL
+    AND ticket.contact_jid IS NOT NULL
+    AND ticket.insightly_lead_id IS NOT NULL
+  GROUP BY ticket.contact_jid
+  HAVING count(DISTINCT ticket.insightly_lead_id) = 1
+)
+UPDATE bot_contacts AS contact
+SET insightly_lead_id = unique_ticket_links.insightly_lead_id,
+    synced_at = now()
+FROM unique_ticket_links
+WHERE contact.jid = unique_ticket_links.contact_jid;
+
 -- Initial Assessment from the chatbot. This is separate from RMA meeting summaries.
 CREATE TABLE IF NOT EXISTS initial_assessments (
   lead_id TEXT PRIMARY KEY CHECK (length(btrim(lead_id)) > 0),
