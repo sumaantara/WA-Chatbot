@@ -400,36 +400,43 @@ export async function findOrCreateAcuityLead({ email, phone, name }) {
   }
 
   const candidates = new Map();
+  const uncertainCandidates = new Map();
   const normalizedEmail = String(email || "").trim().toLowerCase();
   const normalizedPhone = String(phone || "").replace(/\D/g, "");
 
   if (normalizedEmail) {
     const leads = await searchLeads("EMAIL", normalizedEmail);
     for (const lead of leads) {
-      if (
-        lead?.LEAD_ID &&
-        String(lead.EMAIL || "").trim().toLowerCase() === normalizedEmail
-      ) {
-        candidates.set(String(lead.LEAD_ID), lead);
-      }
+      if (!lead?.LEAD_ID) continue;
+      const id = String(lead.LEAD_ID);
+      if (String(lead.EMAIL || "").trim().toLowerCase() === normalizedEmail) candidates.set(id, lead);
+      else uncertainCandidates.set(id, lead);
     }
   }
   if (normalizedPhone) {
     const leads = await searchLeads("PHONE", normalizedPhone);
     for (const lead of leads) {
+      if (!lead?.LEAD_ID) continue;
       const candidatePhone = String(lead.PHONE || "").replace(/\D/g, "");
-      if (
-        lead?.LEAD_ID &&
-        candidatePhone.length >= 9 &&
-        candidatePhone.slice(-9) === normalizedPhone.slice(-9)
-      ) {
-        candidates.set(String(lead.LEAD_ID), lead);
-      }
+      const id = String(lead.LEAD_ID);
+      if (candidatePhone.length >= 9 && candidatePhone.slice(-9) === normalizedPhone.slice(-9)) candidates.set(id, lead);
+      else uncertainCandidates.set(id, lead);
     }
   }
 
   if (candidates.size > 1) {
     return { status: "AMBIGUOUS", candidates: [...candidates.values()].map((lead) => ({
+      id: String(lead.LEAD_ID),
+      name: [lead.FIRST_NAME, lead.LAST_NAME].filter(Boolean).join(" "),
+      email: lead.EMAIL || null,
+    })) };
+  }
+  const conflictingUncertain = [...uncertainCandidates.entries()].filter(([id]) => !candidates.has(id));
+  if (conflictingUncertain.length) {
+    return { status: "AMBIGUOUS", candidates: [
+      ...candidates.values(),
+      ...conflictingUncertain.map(([, lead]) => lead),
+    ].map((lead) => ({
       id: String(lead.LEAD_ID),
       name: [lead.FIRST_NAME, lead.LAST_NAME].filter(Boolean).join(" "),
       email: lead.EMAIL || null,
@@ -445,6 +452,17 @@ export async function findOrCreateAcuityLead({ email, phone, name }) {
         email: lead.EMAIL || normalizedEmail || null,
       },
     };
+  }
+
+  // Insightly search can return a candidate whose stored contact value is
+  // formatted differently or incomplete. Fail closed: do not create a new
+  // Lead when either contact search returned an unverified existing record.
+  if (uncertainCandidates.size) {
+    return { status: "AMBIGUOUS", candidates: [...uncertainCandidates.values()].map((lead) => ({
+      id: String(lead.LEAD_ID),
+      name: [lead.FIRST_NAME, lead.LAST_NAME].filter(Boolean).join(" "),
+      email: lead.EMAIL || null,
+    })) };
   }
 
   const nameParts = String(name || "").trim().split(/\s+/).filter(Boolean);
