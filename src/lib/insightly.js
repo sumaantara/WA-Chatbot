@@ -398,7 +398,7 @@ export async function exportInitialAssessmentToInsightly(assessment, { caseManag
     ...Object.entries(labels).map(([key, label]) => `${label}: ${String(answers[key] || "").trim()}`),
   ].filter((line) => line !== null && line !== undefined && line !== "").join("\n");
   const payload = {
-    TITLE: `${String(caseManagerName).trim()} - Notes for Meeting ${String(rmaName).trim()}`.slice(0, 255),
+    TITLE: `Notes for Meeting ${String(rmaName).trim()}`.slice(0, 255),
     BODY: body,
   };
   const existing = (await leadNotes(leadId)).find((note) => String(note.BODY || "").includes(marker));
