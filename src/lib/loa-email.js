@@ -25,16 +25,34 @@ async function finalDocument(loaId) {
   );
   if (!rows[0]) throw new Error("LOA final tidak ditemukan.");
   const document = rows[0];
-  if (!document.case_manager_category) throw new Error("Kategori Case Manager tidak tersedia pada meeting summary LOA.");
+  let managerCategory = document.case_manager_category;
+  if (!managerCategory) {
+    const { rows: assessments } = await query(
+      "SELECT category FROM initial_assessments WHERE lead_id = $1 LIMIT 1",
+      [String(document.insightly_lead_id)]
+    );
+    managerCategory = assessments[0]?.category === "gsm_working_visa"
+      ? "working_visa"
+      : assessments[0]?.category === "family_visa"
+        ? "family_visa"
+        : null;
+  }
+  const teamCategory = document.case_data?.team === "FM"
+    ? "family_visa"
+    : document.case_data?.team === "WGSM"
+      ? "working_visa"
+      : null;
+  managerCategory ||= teamCategory;
+  if (!managerCategory) throw new Error("Kategori Case Manager tidak tersedia pada meeting summary atau pilihan team LOA.");
 
   const { rows: managers } = await query(
     `SELECT id, display_name, email FROM dashboard_users
      WHERE role = 'case_manager' AND is_active = true AND case_manager_category = $1
      ORDER BY id`,
-    [document.case_manager_category]
+    [managerCategory]
   );
   if (managers.length !== 1) {
-    throw new Error(`Harus ada tepat satu Case Manager aktif untuk kategori ${document.case_manager_category}; ditemukan ${managers.length}.`);
+    throw new Error(`Harus ada tepat satu Case Manager aktif untuk kategori ${managerCategory}; ditemukan ${managers.length}.`);
   }
   const manager = managers[0];
   if (!manager.email) throw new Error(`Email Case Manager ${manager.display_name} belum diisi di Manajemen User.`);
