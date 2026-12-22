@@ -1833,7 +1833,7 @@ router.get("/users", async (req, res, next) => {
   }
   try {
     const result = await query(
-      `SELECT id, username, display_name, case_manager_category, role, permissions, is_active, created_by, created_at, updated_at
+      `SELECT id, username, display_name, email, case_manager_category, role, permissions, is_active, created_by, created_at, updated_at
        FROM dashboard_users
        ORDER BY is_active DESC, lower(display_name), id`
     );
@@ -1856,6 +1856,7 @@ router.post("/users", async (req, res, next) => {
   if (!pool) return res.status(503).redirect("/users?error=database");
   const username = String(req.body.username || "").trim().toLowerCase();
   const displayName = String(req.body.display_name || "").trim();
+  const email = String(req.body.email || "").trim().toLowerCase();
   const role = String(req.body.role || "");
   if (!["case_manager", "rma"].includes(role)) return res.redirect("/users?error=role");
   const caseManagerCategory = String(req.body.case_manager_category || "");
@@ -1866,6 +1867,7 @@ router.post("/users", async (req, res, next) => {
     return res.redirect("/users?error=reserved");
   }
   if (!displayName || displayName.length > 100) return res.redirect("/users?error=display-name");
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.redirect("/users?error=email");
   if (role === "case_manager" && !CASE_MANAGER_CATEGORIES.some((category) => category.key === caseManagerCategory)) {
     return res.redirect("/users?error=category");
   }
@@ -1874,9 +1876,9 @@ router.post("/users", async (req, res, next) => {
   try {
     const passwordHash = await hashPassword(password);
     await query(
-      `INSERT INTO dashboard_users (username, display_name, case_manager_category, password_hash, role, permissions, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)`,
-      [username, displayName, role === "case_manager" ? caseManagerCategory : null, passwordHash, role, JSON.stringify(permissions), req.auth.username]
+      `INSERT INTO dashboard_users (username, display_name, email, case_manager_category, password_hash, role, permissions, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)`,
+      [username, displayName, role === "case_manager" ? email || null : null, role === "case_manager" ? caseManagerCategory : null, passwordHash, role, JSON.stringify(permissions), req.auth.username]
     );
     res.redirect("/users?saved=created");
   } catch (err) {
@@ -1892,16 +1894,18 @@ router.post("/users/:id/permissions", async (req, res, next) => {
     if (!users.length) return res.status(404).redirect("/users?error=not-found");
     if (users[0].role === "rma") return res.redirect("/users?error=rma-permissions");
     const caseManagerCategory = String(req.body.case_manager_category || "");
+    const email = String(req.body.email || "").trim().toLowerCase();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.redirect("/users?error=email");
     if (!CASE_MANAGER_CATEGORIES.some((category) => category.key === caseManagerCategory)) {
       return res.redirect("/users?error=category");
     }
     const permissions = normalizePermissions(req.body.permissions);
     const result = await query(
       `UPDATE dashboard_users
-       SET permissions = $1::jsonb, case_manager_category = $2, updated_at = now()
-       WHERE id = $3
+       SET permissions = $1::jsonb, case_manager_category = $2, email = $3, updated_at = now()
+       WHERE id = $4
        RETURNING id`,
-      [JSON.stringify(permissions), caseManagerCategory, req.params.id]
+      [JSON.stringify(permissions), caseManagerCategory, email || null, req.params.id]
     );
     if (!result.rowCount) return res.status(404).redirect("/users?error=not-found");
     res.redirect("/users?saved=settings");

@@ -24,6 +24,7 @@
     username: 'Username wajib 3–50 karakter dan hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung.',
     reserved: 'Username tersebut dipakai oleh Super Admin.',
     'display-name': 'Nama tampilan wajib diisi dan maksimal 100 karakter.',
+    email: 'Format email tidak valid.',
     category: 'Pilih kategori Family Visa atau Working Visa.',
     role: 'Pilih jenis akun yang valid.',
     password: 'Password harus minimal 12 karakter.',
@@ -53,6 +54,10 @@
         <label for="new-user-username">Username</label>
         <input id="new-user-username" name="username" type="text" minlength="3" maxlength="50" pattern="[A-Za-z0-9._-]+" autocomplete="off" required>
       </div>
+    </div>
+    <div class="field">
+      <label for="new-user-email">Email Case Manager (untuk pengiriman LOA)</label>
+      <input id="new-user-email" name="email" type="email" autocomplete="email">
     </div>
     <div class="field">
       <label for="new-user-role">Jenis akun</label>
@@ -144,6 +149,10 @@
 
         <% if (!isRma) { %>
         <form class="user-permission-form" method="post" action="/users/<%= user.id %>/permissions">
+          <div class="field">
+            <label for="user-email-<%= user.id %>">Email Case Manager (untuk pengiriman LOA)</label>
+            <input id="user-email-<%= user.id %>" name="email" type="email" value="<%= user.email || '' %>" autocomplete="email">
+          </div>
           <div class="field">
             <label for="user-category-<%= user.id %>">Kategori Case Manager</label>
             <select id="user-category-<%= user.id %>" name="case_manager_category" required>

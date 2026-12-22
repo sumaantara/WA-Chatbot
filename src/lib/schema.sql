@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS dashboard_users (
   id BIGSERIAL PRIMARY KEY,
   username TEXT NOT NULL,
   display_name TEXT NOT NULL,
+  email TEXT,
   case_manager_category TEXT CHECK (
     case_manager_category IS NULL OR case_manager_category IN ('family_visa', 'working_visa')
   ),
@@ -34,6 +35,7 @@ ALTER TABLE dashboard_users
   ADD COLUMN IF NOT EXISTS case_manager_category TEXT CHECK (
     case_manager_category IS NULL OR case_manager_category IN ('family_visa', 'working_visa')
   );
+ALTER TABLE dashboard_users ADD COLUMN IF NOT EXISTS email TEXT;
 DO $$
 BEGIN
   IF EXISTS (
