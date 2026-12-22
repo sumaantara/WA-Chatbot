@@ -11,6 +11,7 @@ import { query, pool } from "../lib/db.js";
 import { enrichDashboardLeads, loadDashboardData, computeMetrics, PERIODS } from "../lib/data.js";
 import { buildLoaPreview } from "../lib/loa.js";
 import { buildLoaStudioDocument } from "../lib/loa-studio.js";
+import { sendApprovalRequest } from "../lib/loa-email.js";
 import { renderMarkdown } from "../lib/markdown.js";
 import { normEmail, normPhone } from "../lib/match.js";
 import { visaLabel } from "../lib/format.js";
@@ -46,9 +47,11 @@ export function permissionForRequest(req) {
       if (req.method === "GET" && /^\/leads\/[^/]+\/loa\/[^/]+\/studio$/.test(path)) return "loa.review";
       if (req.method === "GET" && /^\/leads\/[^/]+\/loa\/[^/]+\/final$/.test(path)) return "loa.review";
       if (req.method === "POST" && /^\/leads\/[^/]+\/loa\/[^/]+\/(draft|finalize)$/.test(path)) return "loa.review";
+      if (req.method === "POST" && path.endsWith("/email-approval")) return "loa.review";
       return "leads.view";
     }
     if (path.endsWith("/rma-assignment")) return "leads.assign_rma";
+    if (req.method === "POST" && path.endsWith("/email-approval")) return "summaries.manage";
     if (/^\/leads\/[^/]+\/loa\/[^/]+\/studio$/.test(path)) return "summaries.manage";
     if (req.method === "GET" && /^\/leads\/[^/]+\/loa\/[^/]+\/final$/.test(path)) return "summaries.manage";
     if (req.method === "POST" && /^\/leads\/[^/]+\/loa\/[^/]+\/draft$/.test(path)) return "summaries.manage";
@@ -374,9 +377,11 @@ router.get("/leads/:id", async (req, res, next) => {
       const [ms, loa] = await Promise.all([
         query("SELECT * FROM meeting_summaries WHERE insightly_lead_id = $1 ORDER BY meeting_date DESC NULLS LAST, created_at DESC", [leadId]),
         query(
-          `SELECT d.*, reviewer.display_name AS finalized_by_name
+          `SELECT d.*, reviewer.display_name AS finalized_by_name, approval.status AS approval_email_status,
+                  approval.email_error AS approval_email_error
            FROM loa_documents AS d
            LEFT JOIN dashboard_users AS reviewer ON reviewer.id = d.finalized_by
+           LEFT JOIN loa_email_approvals AS approval ON approval.loa_document_id = d.id
            WHERE d.insightly_lead_id = $1 ORDER BY d.created_at DESC`,
           [leadId]
         ),
@@ -1695,9 +1700,35 @@ router.post("/leads/:id/loa/:loaId/finalize", async (req, res, next) => {
       [JSON.stringify(caseData), req.auth.id, loaId, leadId]
     );
     if (!rows.length) return res.status(409).json({ error: "Draft sudah difinalisasi atau tidak dapat ditemukan." });
-    res.json({ ok: true });
+    try {
+      const email = await sendApprovalRequest(loaId);
+      res.json({ ok: true, approval_email_sent: email.action === "sent", approval_status: email.status });
+    } catch (err) {
+      console.error("[loa] LOA final, tetapi email persetujuan gagal dikirim:", err.message);
+      res.status(202).json({
+        ok: true,
+        approval_email_sent: false,
+        approval_status: "send_failed",
+        message: "LOA sudah final, tetapi email persetujuan belum terkirim. Periksa konfigurasi email dan kirim ulang dari halaman detail Lead.",
+      });
+    }
   } catch (err) {
     next(err);
+  }
+});
+
+router.post("/leads/:id/loa/:loaId/email-approval", async (req, res, next) => {
+  try {
+    const { rows } = await query(
+      "SELECT id FROM loa_documents WHERE id = $1 AND insightly_lead_id = $2 AND status = 'final' AND case_data IS NOT NULL",
+      [req.params.loaId, req.params.id]
+    );
+    if (!rows.length) return res.status(404).redirect(`/leads/${req.params.id}?error=loa-not-found#loa`);
+    await sendApprovalRequest(req.params.loaId);
+    res.redirect(`/leads/${req.params.id}?saved=loa-approval-sent#loa`);
+  } catch (err) {
+    console.error("[loa] Gagal mengirim ulang email persetujuan:", err.message);
+    res.redirect(`/leads/${req.params.id}?error=loa-approval-email#loa`);
   }
 });
 

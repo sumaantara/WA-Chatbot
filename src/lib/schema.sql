@@ -366,3 +366,19 @@ CREATE INDEX IF NOT EXISTS idx_loa_documents_lead_id ON loa_documents (insightly
 CREATE UNIQUE INDEX IF NOT EXISTS idx_loa_documents_draft_summary
   ON loa_documents (meeting_summary_id)
   WHERE status = 'draft' AND meeting_summary_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS loa_email_approvals (
+  id BIGSERIAL PRIMARY KEY,
+  loa_document_id INTEGER NOT NULL UNIQUE REFERENCES loa_documents(id) ON DELETE CASCADE,
+  case_manager_email TEXT NOT NULL,
+  client_email TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'not_approved', 'sent_to_client', 'send_failed', 'client_send_failed')),
+  expires_at TIMESTAMPTZ NOT NULL,
+  decided_at TIMESTAMPTZ,
+  client_sent_at TIMESTAMPTZ,
+  email_error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_loa_email_approvals_status ON loa_email_approvals(status);

@@ -156,7 +156,9 @@ export function buildLoaStudioDocument(template, summary = {}, integration = {})
           const issueModeButton = document.getElementById("hlBtn");
           if (issueModeButton) issueModeButton.disabled = true;
           toolbar.querySelectorAll("[data-dashboard-persist]").forEach((control) => { control.disabled = true; });
-          status.textContent = "LOA difinalkan. Jika unduhan gagal, gunakan tombol Letter → Word.";
+          status.textContent = result.approval_email_sent === false
+            ? "LOA difinalkan, tetapi email persetujuan belum terkirim. Periksa konfigurasi dan coba lagi dari detail Lead."
+            : "LOA difinalkan dan email persetujuan dikirim. Jika unduhan gagal, gunakan tombol Letter → Word.";
         } else {
           status.textContent = "Draft tersimpan.";
         }

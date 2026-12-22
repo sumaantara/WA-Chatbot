@@ -11,6 +11,7 @@ import { runMigrations } from "./lib/migrate.js";
 import { icon } from "./lib/icons.js";
 import * as fmt from "./lib/format.js";
 import pagesRouter from "./routes/pages.js";
+import loaApprovalRouter from "./routes/loa-approval.js";
 import apiRouter from "./routes/api.js";
 
 dotenv.config();
@@ -25,6 +26,7 @@ app.use(express.static(path.join(__dirname, "public"), { maxAge: "1h" }));
 
 // Endpoint integrasi (Zapier) -- pakai token sendiri, bukan login dashboard.
 app.use("/api", apiRouter);
+app.use("/loa-approval", loaApprovalRouter);
 
 app.use(express.json({ limit: "14mb" }));
 app.use(express.urlencoded({ extended: true, limit: "2mb" }));
