@@ -2,6 +2,8 @@ export async function sendEmail({ to, cc = [], subject, html, attachments = [], 
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.LOA_EMAIL_FROM;
   if (!apiKey || !from) throw new Error("RESEND_API_KEY dan LOA_EMAIL_FROM harus diisi di environment.");
+  const normalizedTo = String(to || "").trim().toLowerCase();
+  const uniqueCc = [...new Set(cc.map((email) => String(email || "").trim()).filter((email) => email && email.toLowerCase() !== normalizedTo))];
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -9,7 +11,7 @@ export async function sendEmail({ to, cc = [], subject, html, attachments = [], 
       "Content-Type": "application/json",
       ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
     },
-    body: JSON.stringify({ from, to: [to], ...(cc.length ? { cc } : {}), subject, html, attachments }),
+    body: JSON.stringify({ from, to: [to], ...(uniqueCc.length ? { cc: uniqueCc } : {}), subject, html, attachments }),
   });
   if (!response.ok) {
     const details = await response.text().catch(() => "");
