@@ -354,6 +354,67 @@ export async function exportMeetingSummaryToInsightly(summary) {
   return { noteId: String(note.NOTE_ID), action: "created" };
 }
 
+// Keep the chatbot's pre-consultation briefing as a dedicated Insightly Note.
+// The stable marker lets retries update the same Note instead of creating duplicates.
+export async function exportInitialAssessmentToInsightly(assessment, { caseManagerName, rmaName, appointmentAt } = {}) {
+  if (!isInsightlyConfigured()) {
+    throw new Error("INSIGHTLY_API_KEY/INSIGHTLY_POD belum diisi di environment.");
+  }
+  const leadId = String(assessment.lead_id || "");
+  if (!/^\d+$/.test(leadId)) {
+    throw new Error("lead_id harus berupa ID numerik Lead Insightly.");
+  }
+  const lead = await getLeadById(leadId);
+  if (!lead) throw new Error(`Lead Insightly #${leadId} tidak ditemukan.`);
+  if (!String(caseManagerName || "").trim()) throw new Error("Case Manager untuk kategori visa belum ditentukan.");
+  if (!String(rmaName || "").trim()) throw new Error("Nama RMA belum tersedia dari data booking.");
+
+  const marker = `[Dashboard Initial Assessment: ${leadId}]`;
+  const answers = assessment.assessment_answers || {};
+  const labels = {
+    full_name: "Nama lengkap", date_of_birth_or_age: "Tanggal lahir / usia",
+    current_location: "Lokasi saat ini", nationality_citizenship: "Kewarganegaraan",
+    marital_status: "Status pernikahan", children: "Anak", previous_relationship: "Hubungan sebelumnya",
+    health_issue: "Isu kesehatan", character_issue: "Isu karakter", family_whereabouts: "Lokasi keluarga",
+    relatives_partners_in_australia: "Kerabat / pasangan di Australia", australian_visa: "Visa Australia",
+    arrival_date: "Tanggal kedatangan", breach_of_visa_conditions: "Pelanggaran kondisi visa",
+    visa_refusal: "Penolakan visa", visa_cancellation: "Pembatalan visa", overstay: "Overstay",
+    immigration_travel_history: "Riwayat imigrasi / perjalanan", current_occupation: "Pekerjaan saat ini",
+    occupation_preference: "Preferensi pekerjaan", english_test: "Tes bahasa Inggris",
+    english_test_type: "Jenis tes bahasa Inggris", english_test_date: "Tanggal tes bahasa Inggris",
+    previous_australian_company_sponsorship: "Sponsorship perusahaan Australia sebelumnya",
+    skills_assessment: "Skills assessment", education_history: "Riwayat pendidikan", work_experience: "Pengalaman kerja",
+  };
+  const body = [
+    marker,
+    `Case Manager: ${String(caseManagerName).trim()}`,
+    `RMA konsultasi: ${String(rmaName).trim()}`,
+    appointmentAt && `Jadwal konsultasi: ${String(appointmentAt)}`,
+    "Briefing Initial Assessment — pra-konsultasi RMA",
+    `Kategori: ${assessment.category}`,
+    `Tahap: ${assessment.stage}`,
+    `Dikumpulkan: ${assessment.collected_at}`,
+    "",
+    ...Object.entries(labels).map(([key, label]) => `${label}: ${String(answers[key] || "").trim()}`),
+  ].filter((line) => line !== null && line !== undefined && line !== "").join("\n");
+  const payload = {
+    TITLE: `${String(caseManagerName).trim()} - Notes for Meeting ${String(rmaName).trim()}`.slice(0, 255),
+    BODY: body,
+  };
+  const existing = (await leadNotes(leadId)).find((note) => String(note.BODY || "").includes(marker));
+  const url = `${apiBase()}/Leads/${encodeURIComponent(leadId)}/Notes`;
+  const res = await throttledFetch(url, {
+    method: existing ? "PUT" : "POST",
+    headers: { ...authHeader(), "Content-Type": "application/json" },
+    body: JSON.stringify(existing ? { ...payload, NOTE_ID: numericNoteId(existing.NOTE_ID) } : payload),
+  });
+  if (!res.ok) {
+    const errorBody = await res.text().catch(() => "");
+    throw new Error(`Insightly API error (HTTP ${res.status}): ${errorBody.slice(0, 300)}`);
+  }
+  return { noteId: existing?.NOTE_ID ? String(existing.NOTE_ID) : null, action: existing ? "updated" : "created" };
+}
+
 /**
  * Hapus 1 Lead (dipakai untuk membersihkan Lead TEST dari dashboard ini
  * sendiri kalau dibutuhkan -- bukan dipakai dalam alur normal konsultan).

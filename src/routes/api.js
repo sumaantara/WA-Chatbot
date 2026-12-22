@@ -17,7 +17,7 @@ import { query, pool } from "../lib/db.js";
 import { loadLeads } from "../lib/data.js";
 import { normEmail, normPhone, extractEmails } from "../lib/match.js";
 import { buildGranolaTitle, classifyCaseManagerCategory, extractCaseTicketCodes, normalizeName, resolveUniqueMatch, structureGranolaSummary } from "../lib/granola.js";
-import { findOrCreateAcuityLead } from "../lib/insightly.js";
+import { exportInitialAssessmentToInsightly, findOrCreateAcuityLead } from "../lib/insightly.js";
 
 const INITIAL_ASSESSMENT_CATEGORIES = new Set(["family_visa", "gsm_working_visa"]);
 const INITIAL_ASSESSMENT_STAGES = new Set(["pre_payment", "payment", "pre_consultation"]);
@@ -153,6 +153,22 @@ export function createApiRouter({
   requireHttps = () => process.env.NODE_ENV === "production",
 } = {}) {
   const router = express.Router();
+
+  async function syncInitialAssessmentNote(assessment, booking) {
+    const managerCategory = assessment.category === "gsm_working_visa" ? "working_visa" : "family_visa";
+    const managersResult = await dbQuery(
+      "SELECT display_name FROM dashboard_users WHERE role = 'case_manager' AND is_active = true AND case_manager_category = $1 ORDER BY id",
+      [managerCategory]
+    );
+    if (managersResult.rows.length !== 1) {
+      throw new Error(`Harus ada tepat satu Case Manager aktif untuk kategori ${managerCategory}; ditemukan ${managersResult.rows.length}.`);
+    }
+    return exportInitialAssessmentToInsightly(assessment, {
+      caseManagerName: managersResult.rows[0].display_name,
+      rmaName: booking.rma_name,
+      appointmentAt: booking.appointment_at,
+    });
+  }
 
 const OWN_DOMAINS = (process.env.COMPANY_EMAIL_DOMAINS || "onederland.com.au,onederland.com")
   .split(",")
@@ -353,11 +369,28 @@ router.post(
         ]
       );
       if (!result.rows[0]) throw new Error("Initial Assessment upsert returned no row.");
-      res.status(200).json({ ok: true, lead_id: result.rows[0].lead_id, updated: true });
+      const bookingResult = await dbQuery(
+        `SELECT rma_name, appointment_at FROM consultation_bookings
+         WHERE insightly_lead_id = $1 AND canceled = false
+         ORDER BY appointment_at DESC NULLS LAST, updated_at DESC LIMIT 1`,
+        [result.rows[0].lead_id]
+      );
+      let noteAction = "waiting_for_booking";
+      if (bookingResult.rows[0]) {
+        try {
+          noteAction = (await syncInitialAssessmentNote(payload, bookingResult.rows[0])).action;
+        } catch (err) {
+          console.error("[api/initial-assessments] Assessment tersimpan, sinkronisasi Note gagal:", err.message);
+          return res.status(502).json({ ok: false, stored: true, lead_id: result.rows[0].lead_id, error: "Assessment tersimpan, tetapi Note Insightly gagal dibuat/diperbarui." });
+        }
+      }
+      res.status(200).json({ ok: true, lead_id: result.rows[0].lead_id, updated: true, insightly_note: noteAction });
     } catch {
       console.error("[api/initial-assessments] Penyimpanan Initial Assessment gagal.");
       res.status(500).json({ ok: false, error: "Gagal menyimpan Initial Assessment." });
+      return;
     }
+
   }
 );
 
@@ -545,7 +578,7 @@ router.post("/acuity", requireToken, async (req, res) => {
          paid = consultation_bookings.paid OR EXCLUDED.paid,
          canceled = EXCLUDED.canceled,
          updated_at = now()
-       RETURNING id, insightly_lead_id, paid, canceled`,
+       RETURNING id, insightly_lead_id, paid, canceled, rma_name, appointment_at`,
       [
         appointmentId,
         lead?.id || null,
@@ -563,10 +596,22 @@ router.post("/acuity", requireToken, async (req, res) => {
       ]
     );
     const row = result.rows[0];
+    let assessmentNote = "waiting_for_assessment_or_active_booking";
+    if (row.insightly_lead_id && !row.canceled) {
+      const assessmentResult = await dbQuery(
+        "SELECT lead_id, category, stage, assessment_answers, missing_fields, collected_at FROM initial_assessments WHERE lead_id = $1",
+        [String(row.insightly_lead_id)]
+      );
+      const assessment = assessmentResult.rows[0];
+      if (assessment) {
+        const note = await syncInitialAssessmentNote(assessment, row);
+        assessmentNote = note.action;
+      }
+    }
     console.log(
       `[api/acuity] Booking ${appointmentId} (${email || "tanpa email"}) disimpan -- paid=${row.paid}, canceled=${row.canceled}, lead=${row.insightly_lead_id || "belum terhubung"}.`
     );
-    res.json({ ok: true, booking_id: row.id, paid: row.paid, canceled: row.canceled, lead_id: row.insightly_lead_id });
+    res.json({ ok: true, booking_id: row.id, paid: row.paid, canceled: row.canceled, lead_id: row.insightly_lead_id, assessment_note: assessmentNote });
   } catch (err) {
     console.error("[api/acuity] Error:", err);
     res.status(500).json({ ok: false, error: err.message });
