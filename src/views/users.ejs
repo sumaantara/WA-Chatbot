@@ -38,13 +38,9 @@
   <div class="alert alert-error"><%- icon('alert') %><div><%= errors[error] || 'Perubahan tidak dapat disimpan.' %></div></div>
 <% } %>
 
-<section class="card user-create-card">
-  <div class="card-head">
-    <div>
-      <h2>Tambah akun dashboard</h2>
-      <div class="sub">Akun RMA hanya dapat meninjau draft pada lead yang ditugaskan. Case Manager mendapat hak akses yang dipilih.</div>
-    </div>
-  </div>
+<details class="card user-create-card">
+  <summary class="user-create-summary">Tambah akun dashboard <span class="small muted">Buka formulir akun baru</span></summary>
+  <div class="user-create-body">
   <form class="card-body user-create-form" method="post" action="/users">
     <div class="field-row">
       <div>
@@ -126,7 +122,8 @@
       <button class="btn btn-primary" type="submit">Buat akun</button>
     </div>
   </form>
-</section>
+  </div>
+</details>
 
 <div class="user-list-heading">
   <h2>Akun dashboard</h2>
@@ -136,7 +133,7 @@
 <% if (!users.length) { %>
   <div class="card empty user-empty"><%- icon('users', 30) %><strong>Belum ada akun</strong>Buat akun pertama menggunakan formulir di atas.</div>
 <% } else { %>
-  <div class="user-list">
+  <div class="card user-table-wrap"><table class="user-table"><thead><tr><th>Akun</th><th>Jenis / kategori</th><th>Email</th><th>Bahasa approval</th><th>Status</th><th>Aksi</th></tr></thead><tbody>
     <% users.forEach(function (user) {
       const userPermissions = Array.isArray(user.permissions) ? user.permissions : [];
       const isRma = user.role === 'rma';
@@ -144,75 +141,34 @@
         return category.key === user.case_manager_category;
       });
     %>
-      <section class="card user-card">
-        <header class="user-card-head">
-          <div>
-            <h3><%= user.display_name %></h3>
-            <div class="small muted">@<%= user.username %> · <%= isRma ? 'RMA' : (userCategory ? userCategory.label : 'Kategori belum dipilih') %> · dibuat oleh <%= user.created_by || 'Super Admin' %></div>
-          </div>
-          <span class="badge <%= user.is_active ? 'b-green' : 'b-red' %>"><%= user.is_active ? 'Aktif' : 'Nonaktif' %></span>
-        </header>
-
-        <% if (!isRma) { %>
-        <form class="user-permission-form" method="post" action="/users/<%= user.id %>/permissions">
-          <div class="field">
-            <label for="user-email-<%= user.id %>">Email Case Manager (untuk pengiriman LOA)</label>
-            <input id="user-email-<%= user.id %>" name="email" type="email" value="<%= user.email || '' %>" autocomplete="email">
-          </div>
-          <div class="field">
-            <label for="user-category-<%= user.id %>">Kategori Case Manager</label>
-            <select id="user-category-<%= user.id %>" name="case_manager_category" required>
-              <option value="" <%= user.case_manager_category ? '' : 'selected' %> disabled>Pilih kategori</option>
-              <% caseManagerCategories.forEach(function (category) { %>
-                <option value="<%= category.key %>" <%= user.case_manager_category === category.key ? 'selected' : '' %>><%= category.label %></option>
-              <% }) %>
-            </select>
-          </div>
-          <fieldset class="user-permission-fieldset">
-            <legend>Hak akses</legend>
-            <div class="user-permission-grid">
-              <% permissions.forEach(function (permission) { %>
-                <label class="user-permission-option">
-                  <input type="checkbox" name="permissions" value="<%= permission.key %>" <%= userPermissions.includes(permission.key) ? 'checked' : '' %>>
-                  <span><strong><%= permission.label %></strong><small><%= permission.description %></small></span>
-                </label>
-              <% }) %>
-            </div>
-          </fieldset>
-          <div class="user-card-actions">
+      <tr>
+        <td><strong><%= user.display_name %></strong><span class="user-table-sub">@<%= user.username %> · dibuat oleh <%= user.created_by || 'Super Admin' %></span></td>
+        <td><%= isRma ? 'RMA' : (userCategory ? userCategory.label : 'Kategori belum dipilih') %></td>
+        <td><%= user.email || 'Belum diisi' %></td>
+        <td><%= isRma ? ((user.email_language || 'id') === 'en' ? 'English' : 'Bahasa Indonesia') : '—' %></td>
+        <td><span class="badge <%= user.is_active ? 'b-green' : 'b-red' %>"><%= user.is_active ? 'Aktif' : 'Nonaktif' %></span></td>
+        <td><details class="user-row-actions"><summary>Kelola</summary><div class="user-row-panel">
+          <% if (!isRma) { %>
+          <form class="user-permission-form" method="post" action="/users/<%= user.id %>/permissions">
+            <div class="field"><label for="user-email-<%= user.id %>">Email Case Manager (untuk pengiriman LOA)</label><input id="user-email-<%= user.id %>" name="email" type="email" value="<%= user.email || '' %>" autocomplete="email"></div>
+            <div class="field"><label for="user-category-<%= user.id %>">Kategori Case Manager</label><select id="user-category-<%= user.id %>" name="case_manager_category" required><option value="" <%= user.case_manager_category ? '' : 'selected' %> disabled>Pilih kategori</option><% caseManagerCategories.forEach(function (category) { %><option value="<%= category.key %>" <%= user.case_manager_category === category.key ? 'selected' : '' %>><%= category.label %></option><% }) %></select></div>
+            <fieldset class="user-permission-fieldset"><legend>Hak akses</legend><div class="user-permission-grid"><% permissions.forEach(function (permission) { %><label class="user-permission-option"><input type="checkbox" name="permissions" value="<%= permission.key %>" <%= userPermissions.includes(permission.key) ? 'checked' : '' %>><span><strong><%= permission.label %></strong><small><%= permission.description %></small></span></label><% }) %></div></fieldset>
             <button class="btn btn-primary btn-sm" type="submit">Simpan perubahan</button>
-          </div>
-        </form>
-        <% } else { %>
+          </form>
+          <% } else { %>
           <form class="user-permission-form" method="post" action="/users/<%= user.id %>/rma-email">
-            <div class="field">
-              <label for="user-email-<%= user.id %>">Email RMA (untuk approval LOA)</label>
-              <input id="user-email-<%= user.id %>" name="email" type="email" value="<%= user.email || '' %>" autocomplete="email">
-            </div>
-            <div class="field">
-              <label for="user-language-<%= user.id %>">Bahasa email Approved / Not approved</label>
-              <select id="user-language-<%= user.id %>" name="email_language"><option value="id" <%= (user.email_language || 'id') === 'id' ? 'selected' : '' %>>Bahasa Indonesia</option><option value="en" <%= user.email_language === 'en' ? 'selected' : '' %>>English</option></select>
-            </div>
-            <p class="small muted">Izin review LOA aktif. RMA hanya dapat membuka lead yang ditugaskan kepadanya.</p>
-            <div class="user-card-actions"><button class="btn btn-primary btn-sm" type="submit">Simpan email dan bahasa</button></div>
+            <div class="field"><label for="user-email-<%= user.id %>">Email RMA (untuk approval LOA)</label><input id="user-email-<%= user.id %>" name="email" type="email" value="<%= user.email || '' %>" autocomplete="email"></div>
+            <div class="field"><label for="user-language-<%= user.id %>">Bahasa email Approved / Not approved</label><select id="user-language-<%= user.id %>" name="email_language"><option value="id" <%= (user.email_language || 'id') === 'id' ? 'selected' : '' %>>Bahasa Indonesia</option><option value="en" <%= user.email_language === 'en' ? 'selected' : '' %>>English</option></select></div>
+            <p class="small muted">Izin review LOA aktif. RMA hanya dapat membuka lead yang ditugaskan kepadanya.</p><button class="btn btn-primary btn-sm" type="submit">Simpan email dan bahasa</button>
           </form>
-        <% } %>
-
-        <div class="user-management-actions">
-          <form method="post" action="/users/<%= user.id %>/toggle-active" onsubmit="return confirm('<%= user.is_active ? 'Nonaktifkan' : 'Aktifkan' %> akun @<%= user.username %>?')">
-            <button class="btn <%= user.is_active ? 'btn-danger' : 'btn-success' %> btn-sm" type="submit"><%= user.is_active ? 'Nonaktifkan akun' : 'Aktifkan akun' %></button>
-          </form>
-          <form class="user-reset-form" method="post" action="/users/<%= user.id %>/reset-password" onsubmit="return confirm('Reset password untuk @<%= user.username %>?')">
-            <label class="sr-only" for="reset-password-<%= user.id %>">Password baru</label>
-            <input id="reset-password-<%= user.id %>" name="password" type="password" minlength="12" placeholder="Password baru (min. 12)" autocomplete="new-password" required>
-            <label class="sr-only" for="reset-password-confirm-<%= user.id %>">Konfirmasi password baru</label>
-            <input id="reset-password-confirm-<%= user.id %>" name="password_confirm" type="password" minlength="12" placeholder="Konfirmasi password" autocomplete="new-password" required>
-            <button class="btn btn-ghost btn-sm" type="submit">Reset password</button>
-          </form>
-        </div>
-      </section>
+          <% } %>
+          <div class="user-management-actions"><form method="post" action="/users/<%= user.id %>/toggle-active" onsubmit="return confirm('<%= user.is_active ? 'Nonaktifkan' : 'Aktifkan' %> akun @<%= user.username %>?')"><button class="btn <%= user.is_active ? 'btn-danger' : 'btn-success' %> btn-sm" type="submit"><%= user.is_active ? 'Nonaktifkan akun' : 'Aktifkan akun' %></button></form>
+            <form class="user-reset-form" method="post" action="/users/<%= user.id %>/reset-password" onsubmit="return confirm('Reset password untuk @<%= user.username %>?')"><label class="sr-only" for="reset-password-<%= user.id %>">Password baru</label><input id="reset-password-<%= user.id %>" name="password" type="password" minlength="12" placeholder="Password baru (min. 12)" autocomplete="new-password" required><label class="sr-only" for="reset-password-confirm-<%= user.id %>">Konfirmasi password baru</label><input id="reset-password-confirm-<%= user.id %>" name="password_confirm" type="password" minlength="12" placeholder="Konfirmasi password" autocomplete="new-password" required><button class="btn btn-ghost btn-sm" type="submit">Reset password</button></form>
+          </div>
+        </div></details></td>
+      </tr>
     <% }) %>
-  </div>
+  </tbody></table></div>
 <% } %>
 
 <script>

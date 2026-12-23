@@ -415,6 +415,22 @@ table.table { width: 100%; border-collapse: collapse; }
 .user-reset-form { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .user-reset-form input { width: 190px; }
 .user-empty { padding: 32px 18px; }
+.user-create-summary { display: flex; align-items: center; gap: 12px; padding: 16px 18px; cursor: pointer; font-weight: 700; }
+.user-create-summary .muted { font-weight: 400; }
+.user-create-body { border-top: 1px solid var(--border); padding: 18px; }
+.user-table-wrap { overflow-x: auto; }
+.user-table { width: 100%; min-width: 820px; border-collapse: collapse; }
+.user-table th, .user-table td { padding: 13px 14px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.user-table th { color: var(--text-2); background: var(--surface-2); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.user-table tbody tr:last-child td { border-bottom: 0; }
+.user-table-sub { display: block; margin-top: 3px; color: var(--text-3); font-size: 11px; }
+.user-row-actions { min-width: 280px; }
+.user-row-actions > summary { width: max-content; color: var(--primary); cursor: pointer; font-size: 12px; font-weight: 700; }
+.user-row-panel { min-width: 300px; max-width: 520px; margin-top: 10px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); box-shadow: 0 8px 24px rgba(15, 23, 42, .08); }
+.user-row-panel .user-permission-form { margin-top: 0; }
+.user-row-panel .user-management-actions { flex-direction: column; align-items: stretch; }
+.user-row-panel .user-reset-form { justify-content: flex-start; }
+.user-row-panel .user-reset-form input { width: 100%; }
 .ticket-edit-dialog { width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 20px 60px rgba(15, 27, 45, 0.24); }
 .ticket-edit-dialog::backdrop { background: rgba(15, 27, 45, 0.46); }
 .ticket-edit-dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 0; padding: 18px 20px 14px; border-bottom: 1px solid var(--border); }
