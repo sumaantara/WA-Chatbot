@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises";
 import { query } from "./db.js";
 import { getLeadById } from "./insightly.js";
 import { buildLoaStudioDocument } from "./loa-studio.js";
-import { htmlAttachment, sendEmail } from "./email.js";
+import { pdfAttachment, sendEmail } from "./email.js";
+import { renderLoaPdf } from "./loa-pdf.js";
 
 const APPROVAL_CC = process.env.LOA_APPROVAL_CC_EMAIL || "salsabila.onederland@gmail.com";
 const APPROVAL_TTL_DAYS = 14;
@@ -81,7 +82,7 @@ export async function sendApprovalRequest(loaId) {
   if (!baseUrl) throw new Error("APP_BASE_URL belum dikonfigurasi di environment.");
   const html = await renderFinalHtml(document);
   const safeName = String(document.lead_name || `Lead ${document.insightly_lead_id}`).replace(/[\\/:*?"<>|]/g, "-");
-  const attachment = htmlAttachment(`LOA-${safeName}.html`, html);
+  const attachment = pdfAttachment(`LOA-${safeName}.pdf`, await renderLoaPdf(html));
 
   const token = crypto.randomBytes(32).toString("hex");
   const tokenHash = hashApprovalToken(token);
@@ -121,6 +122,22 @@ export async function sendApprovalRequest(loaId) {
   return { action: "sent", status: "pending", managerEmail: manager.email, clientEmail };
 }
 
+export async function resendFinalLoaPdf(loaId) {
+  const { document, manager } = await finalDocument(loaId);
+  const html = await renderFinalHtml(document);
+  const safeName = String(document.lead_name || `Lead ${document.insightly_lead_id}`).replace(/[\\/:*?"<>|]/g, "-");
+  const pdf = await renderLoaPdf(html);
+  await sendEmail({
+    to: manager.email,
+    cc: [APPROVAL_CC],
+    subject: `LOA final (PDF) — ${safeName}`,
+    html: `<p>LOA final untuk <strong>${escapeHtml(safeName)}</strong> terlampir kembali dalam format PDF untuk referensi.</p>`,
+    attachments: pdfAttachment(`LOA-${safeName}.pdf`, pdf),
+    idempotencyKey: `loa-pdf-copy-${loaId}-${crypto.randomUUID()}`,
+  });
+  return { managerEmail: manager.email };
+}
+
 export async function sendApprovedLoaToClient(approval) {
   const { rows } = await query(
     `SELECT d.* FROM loa_documents AS d
@@ -133,11 +150,12 @@ export async function sendApprovedLoaToClient(approval) {
   if (!email) throw new Error("Email klien kosong; LOA tidak dapat dikirim.");
   const html = await renderFinalHtml(document);
   const safeName = String(document.lead_name || `Lead ${document.insightly_lead_id}`).replace(/[\\/:*?"<>|]/g, "-");
+  const pdf = await renderLoaPdf(html);
   await sendEmail({
     to: email,
     subject: `Letter of Advice — ${safeName}`,
     html: `<p>Dear ${escapeHtml(safeName)},</p><p>Your approved Letter of Advice is attached.</p><p>Kind regards,<br>ONEderland Consulting</p>`,
-    attachments: htmlAttachment(`LOA-${safeName}.html`, html),
+    attachments: pdfAttachment(`LOA-${safeName}.pdf`, pdf),
     idempotencyKey: `loa-client-${approval.id}`,
   });
 }

@@ -18,6 +18,7 @@
     paid: ['success', 'Pembayaran konsultasi dicatat.'],
     linked: ['success', 'Summary berhasil dihubungkan ke lead ini.'],
     'loa-approval-sent': ['success', 'Email persetujuan LOA dikirim ulang.'],
+    'loa-pdf-resent': ['success', 'PDF LOA final dikirim ulang ke Case Manager dan CC.'],
     deleted: ['success', 'Data dihapus.'],
     'error-empty': ['error', 'Isian wajib masih kosong.'],
     'rma-assigned': ['success', 'RMA berhasil ditugaskan ke lead ini.'],
@@ -28,6 +29,7 @@
     'rma-draft-pending': 'Tugaskan draft yang menunggu review ke RMA lain sebelum menghapus penugasan.',
     'loa-final': 'LOA Studio yang sudah final tidak dapat dihapus agar riwayat persetujuannya tetap tersimpan.',
     'loa-approval-email': 'Email persetujuan LOA gagal dikirim. Periksa konfigurasi email dan alamat Case Manager.',
+    'loa-pdf-email': 'PDF LOA gagal dikirim ulang. Periksa konfigurasi email dan alamat Case Manager.',
     'loa-not-found': 'LOA final tidak ditemukan.',
   }[error];
 %>
@@ -158,6 +160,7 @@
                 <% if (d.approval_email_status === 'send_failed' || !d.approval_email_status) { %>
                   <form class="mt" method="post" action="/leads/<%= lead.id %>/loa/<%= d.id %>/email-approval"><button class="btn btn-ghost btn-sm" type="submit">Kirim / coba lagi email persetujuan</button></form>
                 <% } %>
+                <% if (isRma || can('summaries.manage')) { %><form class="mt" method="post" action="/leads/<%= lead.id %>/loa/<%= d.id %>/email-pdf-copy"><button class="btn btn-ghost btn-sm" type="submit">Kirim ulang LOA PDF ke Case Manager &amp; CC</button></form><% } %>
                 <% if (isRma || can('summaries.manage')) { %><a class="btn btn-ghost btn-sm mt" href="/leads/<%= lead.id %>/loa/<%= d.id %>/final" target="_blank" rel="noopener">Lihat / unduh dokumen final</a><% } %>
               <% } %>
             <% } else if (d.kind === 'link') { %><a href="<%= d.link_url %>" target="_blank" rel="noopener"><%= d.link_url %></a><% } else { %><div class="pre mt" style="margin-top:6px"><%= d.content %></div><% } %>

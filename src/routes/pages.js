@@ -11,7 +11,7 @@ import { query, pool } from "../lib/db.js";
 import { enrichDashboardLeads, loadDashboardData, computeMetrics, PERIODS } from "../lib/data.js";
 import { buildLoaPreview } from "../lib/loa.js";
 import { buildLoaStudioDocument } from "../lib/loa-studio.js";
-import { sendApprovalRequest } from "../lib/loa-email.js";
+import { resendFinalLoaPdf, sendApprovalRequest } from "../lib/loa-email.js";
 import { renderMarkdown } from "../lib/markdown.js";
 import { normEmail, normPhone } from "../lib/match.js";
 import { visaLabel } from "../lib/format.js";
@@ -48,10 +48,12 @@ export function permissionForRequest(req) {
       if (req.method === "GET" && /^\/leads\/[^/]+\/loa\/[^/]+\/final$/.test(path)) return "loa.review";
       if (req.method === "POST" && /^\/leads\/[^/]+\/loa\/[^/]+\/(draft|finalize)$/.test(path)) return "loa.review";
       if (req.method === "POST" && path.endsWith("/email-approval")) return "loa.review";
+      if (req.method === "POST" && path.endsWith("/email-pdf-copy")) return "loa.review";
       return "leads.view";
     }
     if (path.endsWith("/rma-assignment")) return "leads.assign_rma";
     if (req.method === "POST" && path.endsWith("/email-approval")) return "summaries.manage";
+    if (req.method === "POST" && path.endsWith("/email-pdf-copy")) return "summaries.manage";
     if (/^\/leads\/[^/]+\/loa\/[^/]+\/studio$/.test(path)) return "summaries.manage";
     if (req.method === "GET" && /^\/leads\/[^/]+\/loa\/[^/]+\/final$/.test(path)) return "summaries.manage";
     if (req.method === "POST" && /^\/leads\/[^/]+\/loa\/[^/]+\/draft$/.test(path)) return "summaries.manage";
@@ -1729,6 +1731,21 @@ router.post("/leads/:id/loa/:loaId/email-approval", async (req, res, next) => {
   } catch (err) {
     console.error("[loa] Gagal mengirim ulang email persetujuan:", err.message);
     res.redirect(`/leads/${req.params.id}?error=loa-approval-email#loa`);
+  }
+});
+
+router.post("/leads/:id/loa/:loaId/email-pdf-copy", async (req, res) => {
+  try {
+    const { rows } = await query(
+      "SELECT id FROM loa_documents WHERE id = $1 AND insightly_lead_id = $2 AND status = 'final' AND case_data IS NOT NULL",
+      [req.params.loaId, req.params.id]
+    );
+    if (!rows.length) return res.status(404).redirect(`/leads/${req.params.id}?error=loa-not-found#loa`);
+    await resendFinalLoaPdf(req.params.loaId);
+    res.redirect(`/leads/${req.params.id}?saved=loa-pdf-resent#loa`);
+  } catch (err) {
+    console.error("[loa] Gagal mengirim ulang PDF LOA:", err.message);
+    res.redirect(`/leads/${req.params.id}?error=loa-pdf-email#loa`);
   }
 });
 

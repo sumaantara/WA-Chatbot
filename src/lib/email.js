@@ -23,3 +23,7 @@ export async function sendEmail({ to, cc = [], subject, html, attachments = [], 
 export function htmlAttachment(filename, html) {
   return [{ filename, content: Buffer.from(html, "utf8").toString("base64") }];
 }
+
+export function pdfAttachment(filename, pdf) {
+  return [{ filename, content: Buffer.from(pdf).toString("base64") }];
+}
