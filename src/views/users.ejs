@@ -10,7 +10,7 @@
 <% if (saved) {
   const messages = {
     created: 'Akun berhasil dibuat.',
-    settings: 'Hak akses dan kategori berhasil diperbarui.',
+    settings: 'Pengaturan user berhasil diperbarui.',
     enabled: 'Akun berhasil diaktifkan.',
     disabled: 'Akun berhasil dinonaktifkan dan sesi aktifnya dicabut.',
     password: 'Password berhasil direset dan sesi aktif user dicabut.'
@@ -25,6 +25,7 @@
     reserved: 'Username tersebut dipakai oleh Super Admin.',
     'display-name': 'Nama tampilan wajib diisi dan maksimal 100 karakter.',
     email: 'Format email tidak valid.',
+    'email-language': 'Pilih bahasa email yang valid.',
     category: 'Pilih kategori Family Visa atau Working Visa.',
     role: 'Pilih jenis akun yang valid.',
     password: 'Password harus minimal 12 karakter.',
@@ -56,8 +57,13 @@
       </div>
     </div>
     <div class="field">
-      <label for="new-user-email">Email Case Manager (untuk pengiriman LOA)</label>
+      <label for="new-user-email">Email akun (untuk notifikasi/pengiriman LOA)</label>
       <input id="new-user-email" name="email" type="email" autocomplete="email">
+    </div>
+    <div class="field">
+      <label for="new-user-email-language">Bahasa email keputusan LOA</label>
+      <select id="new-user-email-language" name="email_language"><option value="id" selected>Bahasa Indonesia</option><option value="en">English</option></select>
+      <div class="small muted">Untuk akun RMA, email Approved / Not approved mengikuti pilihan ini.</div>
     </div>
     <div class="field">
       <label for="new-user-role">Jenis akun</label>
@@ -178,7 +184,18 @@
           </div>
         </form>
         <% } else { %>
-          <p class="small muted">Izin review LOA aktif. RMA hanya dapat membuka lead yang ditugaskan kepadanya.</p>
+          <form class="user-permission-form" method="post" action="/users/<%= user.id %>/rma-email">
+            <div class="field">
+              <label for="user-email-<%= user.id %>">Email RMA (untuk approval LOA)</label>
+              <input id="user-email-<%= user.id %>" name="email" type="email" value="<%= user.email || '' %>" autocomplete="email">
+            </div>
+            <div class="field">
+              <label for="user-language-<%= user.id %>">Bahasa email Approved / Not approved</label>
+              <select id="user-language-<%= user.id %>" name="email_language"><option value="id" <%= (user.email_language || 'id') === 'id' ? 'selected' : '' %>>Bahasa Indonesia</option><option value="en" <%= user.email_language === 'en' ? 'selected' : '' %>>English</option></select>
+            </div>
+            <p class="small muted">Izin review LOA aktif. RMA hanya dapat membuka lead yang ditugaskan kepadanya.</p>
+            <div class="user-card-actions"><button class="btn btn-primary btn-sm" type="submit">Simpan email dan bahasa</button></div>
+          </form>
         <% } %>
 
         <div class="user-management-actions">

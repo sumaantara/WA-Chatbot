@@ -11,7 +11,7 @@ import { query, pool } from "../lib/db.js";
 import { enrichDashboardLeads, loadDashboardData, computeMetrics, PERIODS } from "../lib/data.js";
 import { buildLoaPreview } from "../lib/loa.js";
 import { buildLoaStudioDocument } from "../lib/loa-studio.js";
-import { resendFinalLoaPdf, sendApprovalRequest } from "../lib/loa-email.js";
+import { resendFinalLoaPdf, sendApprovalRequest, sendApprovedLoaToClient } from "../lib/loa-email.js";
 import { renderMarkdown } from "../lib/markdown.js";
 import { normEmail, normPhone } from "../lib/match.js";
 import { visaLabel } from "../lib/format.js";
@@ -49,11 +49,13 @@ export function permissionForRequest(req) {
       if (req.method === "POST" && /^\/leads\/[^/]+\/loa\/[^/]+\/(draft|finalize)$/.test(path)) return "loa.review";
       if (req.method === "POST" && path.endsWith("/email-approval")) return "loa.review";
       if (req.method === "POST" && path.endsWith("/email-pdf-copy")) return "loa.review";
+      if (req.method === "POST" && path.endsWith("/send-client")) return "summaries.manage";
       return "leads.view";
     }
     if (path.endsWith("/rma-assignment")) return "leads.assign_rma";
     if (req.method === "POST" && path.endsWith("/email-approval")) return "summaries.manage";
     if (req.method === "POST" && path.endsWith("/email-pdf-copy")) return "summaries.manage";
+    if (req.method === "POST" && path.endsWith("/send-client")) return "summaries.manage";
     if (/^\/leads\/[^/]+\/loa\/[^/]+\/studio$/.test(path)) return "summaries.manage";
     if (req.method === "GET" && /^\/leads\/[^/]+\/loa\/[^/]+\/final$/.test(path)) return "summaries.manage";
     if (req.method === "POST" && /^\/leads\/[^/]+\/loa\/[^/]+\/draft$/.test(path)) return "summaries.manage";
@@ -1749,6 +1751,39 @@ router.post("/leads/:id/loa/:loaId/email-pdf-copy", async (req, res) => {
   }
 });
 
+router.post("/leads/:id/loa/:loaId/send-client", async (req, res) => {
+  const back = `/leads/${req.params.id}#loa`;
+  try {
+    const { rows } = await query(
+      `SELECT a.* FROM loa_email_approvals AS a
+       JOIN loa_documents AS d ON d.id = a.loa_document_id
+       WHERE a.loa_document_id = $1 AND d.insightly_lead_id = $2 AND d.status = 'final'`,
+      [req.params.loaId, req.params.id]
+    );
+    const approval = rows[0];
+    if (!approval || !["approved", "client_send_failed"].includes(approval.status)) {
+      return res.redirect(`/leads/${req.params.id}?error=loa-not-approved#loa`);
+    }
+    await sendApprovedLoaToClient(approval);
+    await query(
+      "UPDATE loa_email_approvals SET status = 'sent_to_client', client_sent_at = now(), email_error = NULL, updated_at = now() WHERE id = $1",
+      [approval.id]
+    );
+    res.redirect(`/leads/${req.params.id}?saved=loa-sent-to-client#loa`);
+  } catch (err) {
+    console.error("[loa] Gagal mengirim LOA ke klien dari Case Manager:", err.message);
+    const { rows } = await query(
+      "SELECT id FROM loa_email_approvals WHERE loa_document_id = $1",
+      [req.params.loaId]
+    ).catch(() => ({ rows: [] }));
+    if (rows[0]) await query(
+      "UPDATE loa_email_approvals SET status = 'client_send_failed', email_error = $1, updated_at = now() WHERE id = $2",
+      [err.message, rows[0].id]
+    ).catch(() => {});
+    res.redirect(`/leads/${req.params.id}?error=loa-client-email#loa`);
+  }
+});
+
 router.post("/summaries/:sid/link", async (req, res, next) => {
   try {
     const leadId = req.body.lead_id || null;
@@ -1881,7 +1916,7 @@ router.get("/users", async (req, res, next) => {
   }
   try {
     const result = await query(
-      `SELECT id, username, display_name, email, case_manager_category, role, permissions, is_active, created_by, created_at, updated_at
+      `SELECT id, username, display_name, email, email_language, case_manager_category, role, permissions, is_active, created_by, created_at, updated_at
        FROM dashboard_users
        ORDER BY is_active DESC, lower(display_name), id`
     );
@@ -1905,6 +1940,7 @@ router.post("/users", async (req, res, next) => {
   const username = String(req.body.username || "").trim().toLowerCase();
   const displayName = String(req.body.display_name || "").trim();
   const email = String(req.body.email || "").trim().toLowerCase();
+  const emailLanguage = String(req.body.email_language || "id");
   const role = String(req.body.role || "");
   if (!["case_manager", "rma"].includes(role)) return res.redirect("/users?error=role");
   const caseManagerCategory = String(req.body.case_manager_category || "");
@@ -1916,6 +1952,7 @@ router.post("/users", async (req, res, next) => {
   }
   if (!displayName || displayName.length > 100) return res.redirect("/users?error=display-name");
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.redirect("/users?error=email");
+  if (!["id", "en"].includes(emailLanguage)) return res.redirect("/users?error=email-language");
   if (role === "case_manager" && !CASE_MANAGER_CATEGORIES.some((category) => category.key === caseManagerCategory)) {
     return res.redirect("/users?error=category");
   }
@@ -1924,9 +1961,9 @@ router.post("/users", async (req, res, next) => {
   try {
     const passwordHash = await hashPassword(password);
     await query(
-      `INSERT INTO dashboard_users (username, display_name, email, case_manager_category, password_hash, role, permissions, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)`,
-      [username, displayName, role === "case_manager" ? email || null : null, role === "case_manager" ? caseManagerCategory : null, passwordHash, role, JSON.stringify(permissions), req.auth.username]
+      `INSERT INTO dashboard_users (username, display_name, email, email_language, case_manager_category, password_hash, role, permissions, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9)`,
+      [username, displayName, email || null, emailLanguage, role === "case_manager" ? caseManagerCategory : null, passwordHash, role, JSON.stringify(permissions), req.auth.username]
     );
     res.redirect("/users?saved=created");
   } catch (err) {
@@ -1956,6 +1993,24 @@ router.post("/users/:id/permissions", async (req, res, next) => {
       [JSON.stringify(permissions), caseManagerCategory, email || null, req.params.id]
     );
     if (!result.rowCount) return res.status(404).redirect("/users?error=not-found");
+    res.redirect("/users?saved=settings");
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/users/:id/rma-email", async (req, res, next) => {
+  if (!pool) return res.status(503).redirect("/users?error=database");
+  const email = String(req.body.email || "").trim().toLowerCase();
+  const emailLanguage = String(req.body.email_language || "id");
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.redirect("/users?error=email");
+  if (!["id", "en"].includes(emailLanguage)) return res.redirect("/users?error=email-language");
+  try {
+    const { rowCount } = await query(
+      "UPDATE dashboard_users SET email = $1, email_language = $2, updated_at = now() WHERE id = $3 AND role = 'rma'",
+      [email || null, emailLanguage, req.params.id]
+    );
+    if (!rowCount) return res.status(404).redirect("/users?error=not-found");
     res.redirect("/users?saved=settings");
   } catch (err) {
     next(err);

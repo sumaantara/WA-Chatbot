@@ -19,6 +19,7 @@
     linked: ['success', 'Summary berhasil dihubungkan ke lead ini.'],
     'loa-approval-sent': ['success', 'Email persetujuan LOA dikirim ulang.'],
     'loa-pdf-resent': ['success', 'PDF LOA final dikirim ulang ke Case Manager dan CC.'],
+    'loa-sent-to-client': ['success', 'LOA berhasil dikirim ke klien.'],
     deleted: ['success', 'Data dihapus.'],
     'error-empty': ['error', 'Isian wajib masih kosong.'],
     'rma-assigned': ['success', 'RMA berhasil ditugaskan ke lead ini.'],
@@ -30,6 +31,8 @@
     'loa-final': 'LOA Studio yang sudah final tidak dapat dihapus agar riwayat persetujuannya tetap tersimpan.',
     'loa-approval-email': 'Email persetujuan LOA gagal dikirim. Periksa konfigurasi email dan alamat Case Manager.',
     'loa-pdf-email': 'PDF LOA gagal dikirim ulang. Periksa konfigurasi email dan alamat Case Manager.',
+    'loa-not-approved': 'LOA belum berstatus Approved oleh RMA.',
+    'loa-client-email': 'LOA gagal dikirim ke klien. Periksa alamat email klien dan konfigurasi email.',
     'loa-not-found': 'LOA final tidak ditemukan.',
   }[error];
 %>
@@ -153,10 +156,13 @@
               <% if (d.status === 'draft' && (isRma || can('summaries.manage'))) { %><a class="btn btn-ghost btn-sm mt" href="/leads/<%= lead.id %>/loa/<%= d.id %>/studio"><%= isRma ? 'Tinjau dan finalisasi' : 'Lanjutkan draft' %></a><% } %>
               <% if (d.status === 'final' && d.finalized_at) { %>
                 <p class="small muted">Disetujui oleh <%= d.finalized_by_name || 'RMA' %> pada <%= fmt.fmtDateTime(d.finalized_at) %>.</p>
-                <% if (d.approval_email_status === 'pending') { %><p class="small muted">Email LOA menunggu persetujuan Case Manager.</p><% } %>
-                <% if (d.approval_email_status === 'approved') { %><p class="small muted">LOA disetujui; pengiriman ke klien sedang diproses.</p><% } %>
+                <% if (d.approval_email_status === 'pending') { %><p class="small muted">Email LOA menunggu pilihan Approved / Not approved dari RMA yang ditugaskan.</p><% } %>
+                <% if (d.approval_email_status === 'approved') { %><p class="small muted">RMA telah menyetujui LOA. Menunggu CM mengirimkannya ke klien.</p><% } %>
                 <% if (d.approval_email_status === 'not_approved') { %><p class="small muted">LOA ditandai Not approved dan belum dikirim ke klien.</p><% } %>
                 <% if (d.approval_email_status === 'sent_to_client') { %><p class="small muted">LOA disetujui dan dikirim ke klien.</p><% } %>
+                <% if (!isRma && (d.approval_email_status === 'approved' || d.approval_email_status === 'client_send_failed')) { %>
+                  <form class="mt" method="post" action="/leads/<%= lead.id %>/loa/<%= d.id %>/send-client" onsubmit="return confirm('Kirim PDF LOA yang sudah disetujui RMA ke klien?')"><button class="btn btn-primary btn-sm" type="submit"><%= d.approval_email_status === 'client_send_failed' ? 'Coba kirim LOA ke klien lagi' : 'Kirim LOA ke klien' %></button></form>
+                <% } %>
                 <% if (d.approval_email_status === 'send_failed' || !d.approval_email_status) { %>
                   <form class="mt" method="post" action="/leads/<%= lead.id %>/loa/<%= d.id %>/email-approval"><button class="btn btn-ghost btn-sm" type="submit">Kirim / coba lagi email persetujuan</button></form>
                 <% } %>

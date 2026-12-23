@@ -36,6 +36,7 @@ ALTER TABLE dashboard_users
     case_manager_category IS NULL OR case_manager_category IN ('family_visa', 'working_visa')
   );
 ALTER TABLE dashboard_users ADD COLUMN IF NOT EXISTS email TEXT;
+ALTER TABLE dashboard_users ADD COLUMN IF NOT EXISTS email_language TEXT NOT NULL DEFAULT 'id';
 DO $$
 BEGIN
   IF EXISTS (
@@ -383,4 +384,5 @@ CREATE TABLE IF NOT EXISTS loa_email_approvals (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE loa_email_approvals ADD COLUMN IF NOT EXISTS email_language TEXT NOT NULL DEFAULT 'id';
 CREATE INDEX IF NOT EXISTS idx_loa_email_approvals_status ON loa_email_approvals(status);
