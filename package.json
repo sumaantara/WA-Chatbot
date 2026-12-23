@@ -19,6 +19,7 @@
     "express": "^4.21.1",
     "express-session": "^1.18.1",
     "pg": "^8.13.1",
-    "puppeteer-core": "^26.3.0"
+    "puppeteer-core": "^26.3.0",
+    "simple-datatables": "^10.4.0"
   }
 }

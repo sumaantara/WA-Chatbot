@@ -133,7 +133,7 @@
 <% if (!users.length) { %>
   <div class="card empty user-empty"><%- icon('users', 30) %><strong>Belum ada akun</strong>Buat akun pertama menggunakan formulir di atas.</div>
 <% } else { %>
-  <div class="card user-table-wrap"><table class="user-table"><thead><tr><th>Akun</th><th>Jenis / kategori</th><th>Email</th><th>Bahasa approval</th><th>Status</th><th>Aksi</th></tr></thead><tbody>
+  <div class="card user-table-wrap"><table id="user-table" class="user-table"><thead><tr><th>Akun</th><th>Jenis / kategori</th><th>Email</th><th>Bahasa approval</th><th>Status</th><th>Aksi</th></tr></thead><tbody>
     <% users.forEach(function (user) {
       const userPermissions = Array.isArray(user.permissions) ? user.permissions : [];
       const isRma = user.role === 'rma';
@@ -148,6 +148,7 @@
         <td><%= isRma ? ((user.email_language || 'id') === 'en' ? 'English' : 'Bahasa Indonesia') : '—' %></td>
         <td><span class="badge <%= user.is_active ? 'b-green' : 'b-red' %>"><%= user.is_active ? 'Aktif' : 'Nonaktif' %></span></td>
         <td><details class="user-row-actions"><summary>Kelola</summary><div class="user-row-panel">
+          <details class="user-edit-options"><summary><%= isRma ? 'Email dan bahasa approval' : 'Email, kategori, dan hak akses' %></summary>
           <% if (!isRma) { %>
           <form class="user-permission-form" method="post" action="/users/<%= user.id %>/permissions">
             <div class="field"><label for="user-email-<%= user.id %>">Email Case Manager (untuk pengiriman LOA)</label><input id="user-email-<%= user.id %>" name="email" type="email" value="<%= user.email || '' %>" autocomplete="email"></div>
@@ -162,8 +163,11 @@
             <p class="small muted">Izin review LOA aktif. RMA hanya dapat membuka lead yang ditugaskan kepadanya.</p><button class="btn btn-primary btn-sm" type="submit">Simpan email dan bahasa</button>
           </form>
           <% } %>
+          </details>
           <div class="user-management-actions"><form method="post" action="/users/<%= user.id %>/toggle-active" onsubmit="return confirm('<%= user.is_active ? 'Nonaktifkan' : 'Aktifkan' %> akun @<%= user.username %>?')"><button class="btn <%= user.is_active ? 'btn-danger' : 'btn-success' %> btn-sm" type="submit"><%= user.is_active ? 'Nonaktifkan akun' : 'Aktifkan akun' %></button></form>
+            <details class="user-reset-options"><summary>Reset password</summary>
             <form class="user-reset-form" method="post" action="/users/<%= user.id %>/reset-password" onsubmit="return confirm('Reset password untuk @<%= user.username %>?')"><label class="sr-only" for="reset-password-<%= user.id %>">Password baru</label><input id="reset-password-<%= user.id %>" name="password" type="password" minlength="12" placeholder="Password baru (min. 12)" autocomplete="new-password" required><label class="sr-only" for="reset-password-confirm-<%= user.id %>">Konfirmasi password baru</label><input id="reset-password-confirm-<%= user.id %>" name="password_confirm" type="password" minlength="12" placeholder="Konfirmasi password" autocomplete="new-password" required><button class="btn btn-ghost btn-sm" type="submit">Reset password</button></form>
+            </details>
           </div>
         </div></details></td>
       </tr>
@@ -171,8 +175,31 @@
   </tbody></table></div>
 <% } %>
 
+<script src="/vendor/simple-datatables/umd/simple-datatables.js"></script>
 <script>
   (() => {
+    const userTable = document.getElementById('user-table');
+    if (userTable && window.simpleDatatables) {
+      new simpleDatatables.DataTable(userTable, {
+        searchable: true,
+        sortable: true,
+        perPage: 10,
+        perPageSelect: [10, 25, 50],
+        columns: [{ select: 5, sortable: false, searchable: false }],
+        labels: {
+          placeholder: 'Cari akun...',
+          searchTitle: 'Cari di daftar akun',
+          searchLabel: 'Cari',
+          perPage: 'akun per halaman',
+          pageTitle: 'Halaman {page}',
+          noRows: 'Tidak ada akun yang ditemukan',
+          info: 'Menampilkan {start} sampai {end} dari {rows} akun',
+          noResults: 'Tidak ada hasil yang cocok dengan pencarian',
+          sortHint: 'Urutkan kolom'
+        }
+      });
+    }
+
     const role = document.getElementById('new-user-role');
     const categoryWrap = document.getElementById('new-user-category-wrap');
     const category = document.getElementById('new-user-category');

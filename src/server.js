@@ -23,6 +23,7 @@ app.set("trust proxy", 1);
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
 app.use(express.static(path.join(__dirname, "public"), { maxAge: "1h" }));
+app.use("/vendor/simple-datatables", express.static(path.join(__dirname, "../node_modules/simple-datatables/dist"), { maxAge: "1h" }));
 
 // Endpoint integrasi (Zapier) -- pakai token sendiri, bukan login dashboard.
 app.use("/api", apiRouter);
