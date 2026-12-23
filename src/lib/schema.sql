@@ -313,6 +313,7 @@ ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS personal_notes TEXT;
 ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS transcript TEXT;
 ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS external_url TEXT;
 ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS external_id TEXT;
+ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS source_account_email TEXT NOT NULL DEFAULT 'unknown';
 ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS workflow_status TEXT NOT NULL DEFAULT 'RECEIVED';
 ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS review_reason TEXT;
 ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS case_manager_category TEXT;
@@ -323,8 +324,9 @@ ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS insightly_note_lead_id BI
 ALTER TABLE meeting_summaries ADD COLUMN IF NOT EXISTS insightly_exported_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS idx_meeting_summaries_workflow_status ON meeting_summaries (workflow_status);
 CREATE INDEX IF NOT EXISTS idx_meeting_summaries_lead_id ON meeting_summaries (insightly_lead_id);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_meeting_summaries_external
-  ON meeting_summaries (source, external_id) WHERE external_id IS NOT NULL;
+DROP INDEX IF EXISTS idx_meeting_summaries_external;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_meeting_summaries_external_account
+  ON meeting_summaries (source, source_account_email, external_id) WHERE external_id IS NOT NULL;
 
 -- ---------------------------------------------------------------------------
 -- 4. LOA (tidak berubah dari versi sebelumnya).

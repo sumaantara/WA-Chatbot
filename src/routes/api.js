@@ -417,6 +417,9 @@ router.post("/granola", requireToken, async (req, res) => {
 
     const attendees = asText(pick(body, "attendees", "attendee_emails", "participants"));
     const creatorEmail = normEmail(pick(body, "creator_email"));
+    // Zapier should send the connected Granola account explicitly. Creator email
+    // is a safe fallback when Granola uses that account as the note creator.
+    const sourceAccountEmail = normEmail(pick(body, "source_account_email", "granola_account_email")) || creatorEmail || "unknown";
     const creatorName = asText(pick(body, "creator_name", "creator", "rma_name", "consultant_name"));
     const clientName = asText(pick(body, "client_name", "lead_name"));
     const noteUrl = asText(pick(body, "link", "note_url", "url"));
@@ -462,9 +465,9 @@ router.post("/granola", requireToken, async (req, res) => {
       `INSERT INTO meeting_summaries
          (insightly_lead_id, lead_name, lead_email, meeting_date, consultant_name, summary,
           source, title, attendees, personal_notes, transcript, external_url, external_id,
-          workflow_status, review_reason, case_manager_category, source_summary, structured_summary)
-       VALUES ($1,$2,$3,$4,$5,$6,'granola',$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
-       ON CONFLICT (source, external_id) WHERE external_id IS NOT NULL DO UPDATE SET
+          workflow_status, review_reason, case_manager_category, source_summary, structured_summary, source_account_email)
+       VALUES ($1,$2,$3,$4,$5,$6,'granola',$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+       ON CONFLICT (source, source_account_email, external_id) WHERE external_id IS NOT NULL DO UPDATE SET
          summary = CASE WHEN meeting_summaries.workflow_status IN ('READY_FOR_LOA','MANUALLY_REVIEWED') THEN meeting_summaries.summary ELSE EXCLUDED.summary END,
          structured_summary = CASE WHEN meeting_summaries.workflow_status IN ('READY_FOR_LOA','MANUALLY_REVIEWED') THEN meeting_summaries.structured_summary ELSE EXCLUDED.structured_summary END,
          source_summary = CASE WHEN meeting_summaries.workflow_status IN ('READY_FOR_LOA','MANUALLY_REVIEWED') THEN meeting_summaries.source_summary ELSE COALESCE(EXCLUDED.source_summary, meeting_summaries.source_summary) END,
@@ -499,6 +502,7 @@ router.post("/granola", requireToken, async (req, res) => {
         caseManagerCategory,
         sourceSummary || personalNotes,
         structuredSummary,
+        sourceAccountEmail,
       ]
     );
 
