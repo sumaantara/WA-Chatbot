@@ -1999,6 +1999,26 @@ router.post("/users/:id/permissions", async (req, res, next) => {
   }
 });
 
+router.post("/users/:id/identity", async (req, res, next) => {
+  if (!pool) return res.status(503).redirect("/users?error=database");
+  const username = String(req.body.username || "").trim().toLowerCase();
+  const displayName = String(req.body.display_name || "").trim();
+  if (!/^[a-z0-9._-]{3,50}$/.test(username)) return res.redirect("/users?error=username");
+  if (username === (process.env.DASHBOARD_USERNAME || "admin").toLowerCase()) return res.redirect("/users?error=reserved");
+  if (!displayName || displayName.length > 100) return res.redirect("/users?error=display-name");
+  try {
+    const result = await query(
+      "UPDATE dashboard_users SET username = $1, display_name = $2, updated_at = now() WHERE id = $3 RETURNING id",
+      [username, displayName, req.params.id]
+    );
+    if (!result.rowCount) return res.status(404).redirect("/users?error=not-found");
+    res.redirect("/users?saved=identity");
+  } catch (err) {
+    if (err.code === "23505") return res.redirect("/users?error=duplicate");
+    next(err);
+  }
+});
+
 router.post("/users/:id/rma-email", async (req, res, next) => {
   if (!pool) return res.status(503).redirect("/users?error=database");
   const email = String(req.body.email || "").trim().toLowerCase();

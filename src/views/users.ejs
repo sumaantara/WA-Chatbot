@@ -10,6 +10,7 @@
 <% if (saved) {
   const messages = {
     created: 'Akun berhasil dibuat.',
+    identity: 'Nama tampilan dan username berhasil diperbarui.',
     settings: 'Pengaturan user berhasil diperbarui.',
     enabled: 'Akun berhasil diaktifkan.',
     disabled: 'Akun berhasil dinonaktifkan dan sesi aktifnya dicabut.',
@@ -148,6 +149,13 @@
         <td><%= isRma ? ((user.email_language || 'id') === 'en' ? 'English' : 'Bahasa Indonesia') : '—' %></td>
         <td><span class="badge <%= user.is_active ? 'b-green' : 'b-red' %>"><%= user.is_active ? 'Aktif' : 'Nonaktif' %></span></td>
         <td><details class="user-row-actions"><summary>Kelola</summary><div class="user-row-panel">
+          <details class="user-edit-options"><summary>Nama tampilan dan username</summary>
+          <form class="user-permission-form" method="post" action="/users/<%= user.id %>/identity">
+            <div class="field"><label for="user-display-name-<%= user.id %>">Nama tampilan</label><input id="user-display-name-<%= user.id %>" name="display_name" type="text" maxlength="100" value="<%= user.display_name %>" required></div>
+            <div class="field"><label for="user-username-<%= user.id %>">Username</label><input id="user-username-<%= user.id %>" name="username" type="text" minlength="3" maxlength="50" pattern="[A-Za-z0-9._-]+" value="<%= user.username %>" autocomplete="off" required></div>
+            <button class="btn btn-primary btn-sm" type="submit">Simpan nama dan username</button>
+          </form>
+          </details>
           <details class="user-edit-options"><summary><%= isRma ? 'Email dan bahasa approval' : 'Email, kategori, dan hak akses' %></summary>
           <% if (!isRma) { %>
           <form class="user-permission-form" method="post" action="/users/<%= user.id %>/permissions">
